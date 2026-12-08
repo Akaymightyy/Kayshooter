@@ -13,3 +13,13 @@ No attribution is required, but the authors deserve it.
 
 Source repo: **Touhid-HZ/shooter-asset-library** (https://github.com/Touhid-HZ/shooter-asset-library).
 License: https://creativecommons.org/publicdomain/zero/1.0/
+
+## Sound effects (`public/audio/`)
+
+Gunshot recordings come from **The Free Firearm Sound Library** by **Ben Jaszczak et al.**
+(CC0 1.0, public domain; Kickstarter project "The Firearm Sound Library"), via the mirror
+https://github.com/buddingmonkey/FreeFirearmsSFXLibrary. Single shots were cut, level-matched and
+encoded to MP3 for the web. Guns used: AR-15 (rifle), AK-47 (enemy rifle), PPSh (SMG),
+Benelli Nova (shotgun), Mosin Nagant (sniper), Walther PPQ (pistol). Explosions are the shotgun and
+sniper recordings pitched down and layered with synthesized sub-bass and debris. Reload, dry-fire
+and grenade-pin sounds are synthesized in code.
