@@ -2,6 +2,7 @@
 // X reload, Y grenade, Start = pause. Plugs into the same player APIs as touch.
 export function initGamepad(player, game) {
   let activePad = -1;
+  let padOwnsMove = false; // only clear touchMove if the gamepad set it (else we wipe the touch joystick)
   const prev = {};
 
   window.addEventListener('gamepadconnected', (e) => { activePad = e.gamepad.index; });
@@ -11,7 +12,7 @@ export function initGamepad(player, game) {
     const pads = navigator.getGamepads();
     let gp = null;
     for (const p of pads) if (p && p.connected) { gp = p; break; }
-    if (!gp) { player.touchMove = null; return; }
+    if (!gp) { if (padOwnsMove) { player.touchMove = null; padOwnsMove = false; } return; }
     activePad = gp.index;
 
     const dz = (v, d = 0.16) => (Math.abs(v) < d ? 0 : (v - Math.sign(v) * d) / (1 - d));
@@ -21,7 +22,7 @@ export function initGamepad(player, game) {
     // movement (left stick)
     const lx = dz(gp.axes[0] || 0);
     const ly = dz(gp.axes[1] || 0);
-    player.touchMove = { x: lx, y: -ly };
+    player.touchMove = { x: lx, y: -ly }; padOwnsMove = true;
 
     // look (right stick, frame-rate scaled)
     const rx = dz(gp.axes[2] || 0, 0.12);

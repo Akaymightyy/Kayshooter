@@ -110,7 +110,7 @@ export function initTouch(player, game, dom) {
       if (!r) continue;
       roles.delete(t.identifier);
       if (r.type === 'move') {
-        player.touchMove = { x: 0, y: 0 };
+        player.touchMove = null;
         joyBase.style.display = 'none';
       } else if (r.type === 'btn') { r.el.classList.remove('on'); press(r.k, false); }
     }
