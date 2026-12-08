@@ -145,7 +145,7 @@ export class Player {
     this.switchT = 0.35;
     this.fireCooldown = 0.35;
     this._poseWeapon();
-    this.ctx.audio.beep();
+    this.ctx.audio.boltRack();
   }
 
   /** Viewmodel-space object -> world position, matching where it appears on screen. */
@@ -194,6 +194,7 @@ export class Player {
     if (this.ammo >= this.weapon.mag) return;
     this.ads = false;
     this.reloadT = 0;
+    this.ctx.audio.magOut();
   }
 
   startInspect() {
@@ -223,6 +224,7 @@ export class Player {
     this.grenadesLive.push({
       mesh, vel, stuck: false, fuse: 0, beeps: 0, spin: Math.random() * 6,
     });
+    this.ctx.audio.pinPull();
     this.ctx.audio.throwWhoosh();
   }
 
@@ -261,7 +263,6 @@ export class Player {
       // beeps at 0.2 / 0.6 / 1.0
       const beepTimes = [0.2, 0.6, 1.0];
       while (g.beeps < 3 && g.fuse > beepTimes[g.beeps]) {
-        this.ctx.audio.beep();
         g.beeps++;
         g.mesh.children[1].material.emissiveIntensity = 5;
       }
@@ -283,7 +284,7 @@ export class Player {
     if (!this.alive || this.fireCooldown > 0 || this.reloadT >= 0 || this.inspectT >= 0) return;
     if (this.ammo <= 0) {
       this.fireCooldown = 0.25;
-      this.ctx.audio.beep();
+      this.ctx.audio.dryFire();
       this.startReload();
       return;
     }
@@ -305,7 +306,7 @@ export class Player {
     this.muzzleLight.intensity = 5;
     this.recoil = Math.min(1.6, this.recoil + w.kick);
     this.recoilPitch += (0.011 + Math.random() * 0.004) * w.kick;
-    this.ctx.audio.plasma(0);
+    this.ctx.audio.gun(w.rocket ? 'rocket' : w.id);
     this.ctx.game.onPlayerShot();
   }
 
@@ -499,13 +500,12 @@ export class Player {
       // ---- reload / inspect timelines ----
       if (this.reloadT >= 0) {
         this.reloadT += dt;
-        if (this.reloadT > 0.38 && !this._reloadSteam) {
+        if (this.reloadT > this.weapon.reload * 0.55 && !this._reloadSteam) {
           this._reloadSteam = true;
-          const m = this.vmToWorld(this.magGroup);
-          this.ctx.fx.steam(m, 8, 0.12);
-          this.ctx.audio.steam(0.9);
+          this.ctx.audio.magIn();
         }
         if (this.reloadT >= this.weapon.reload) {
+          this.ctx.audio.boltRack();
           this.reloadT = -1;
           this._reloadSteam = false;
           this.ammo = this.weapon.mag;

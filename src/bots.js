@@ -43,7 +43,19 @@ function buildBot(teamKey, name) {
     group.add(f);
     return f;
   });
-  return { group, char, flames, mark };
+  // soft contact shadow + team ring on the ground so soldiers stand on the deck, not float
+  const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.55, 20),
+    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.4, depthWrite: false,
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.03;
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.7, 28),
+    new THREE.MeshBasicMaterial({ color: teamKey === 'ally' ? 0x35e0d0 : 0xff5a2a, transparent: true, opacity: 0.55,
+      depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.035;
+  group.add(shadow, ring);
+  mark.visible = false; // no floating gem over the head
+  const gunId = teamKey === 'enemy' && gun.id === 'rifle' ? 'ak' : gun.id;
+  return { group, char, flames, mark, ring, shadow, gunId };
 }
 
 const _ray = new THREE.Raycaster();
@@ -88,6 +100,10 @@ export class Bot {
     this.char = built.char;
     this.flames = built.flames;
     this.mark = built.mark;
+    this.ring = built.ring;
+    this.shadow = built.shadow;
+    this.gunId = built.gunId;
+    this.stepT = Math.random() * 0.4;
     this.anim = 'Idle';
     ctx.scene.add(this.group);
     this.group.position.copy(this.pos);
@@ -130,6 +146,7 @@ export class Bot {
 
   _startDeath() {
     this.mark.visible = false;
+    this.ring.visible = false;
     for (const f of this.flames) f.visible = false;
     const a = this.char?.actions.Death;
     if (a) { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; }
@@ -206,7 +223,7 @@ export class Bot {
     this.ctx.fx.boltSystem.spawn(muzzleWorld, dir, this.T.boltTeam, 120, 1.6, 0);
     this.ctx.fx.muzzle(muzzleWorld, dir, this.T.boltColor);
     const { pan, vol } = this.ctx.game.spatial(muzzleWorld);
-    this.ctx.audio.laser(pan, vol);
+    this.ctx.audio.gun(this.gunId, { pan, vol, far: true });
   }
 
   _moveToward(pt, dt, speedMul = 1) {
@@ -259,7 +276,19 @@ export class Bot {
     this.group.position.copy(this.pos);
     this.group.rotation.y = this.yaw;
     this._play(moving ? (this.target ? 'Run_Shoot' : 'Run_Gun') : (this.target ? 'Idle_Shoot' : 'Idle'));
+    // sync the run cycle to real ground speed so feet don't skate
+    const act = this.char?.actions[this.anim];
+    if (act) act.timeScale = moving ? THREE.MathUtils.clamp(Math.hypot(this.vel.x, this.vel.z) / 3.4, 0.7, 1.5) : 1;
     this.char?.mixer.update(dt);
+    // footsteps
+    if (moving && this.grounded) {
+      this.stepT -= dt;
+      if (this.stepT <= 0) {
+        this.stepT = 0.36;
+        const sp = this.ctx.game.spatial(this.pos);
+        this.ctx.audio.footstep(false, sp.vol * 0.7);
+      }
+    }
     this.mark.rotation.y += dt * 2;
     for (const f of this.flames) {
       f.visible = this.thrusting;

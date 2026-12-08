@@ -1,4 +1,15 @@
-// Fully procedural WebAudio sound engine — no external assets.
+// WebAudio sound engine: real recorded gunshots (CC0, see CREDITS.md) + synthesized handling/impact sounds.
+const SAMPLE_FILES = ['rifle_1', 'rifle_2', 'rifle_far', 'ak_1', 'ak_far', 'smg_1', 'smg_2', 'smg_far',
+  'shotgun_1', 'shotgun_2', 'shotgun_far', 'sniper_1', 'sniper_2', 'sniper_far', 'pistol_1', 'pistol_2', 'pistol_far'];
+const GUN_SAMPLES = {
+  rifle: { near: ['rifle_1', 'rifle_2'], far: 'rifle_far', gain: 0.85 },
+  ak: { near: ['ak_1'], far: 'ak_far', gain: 0.85 },
+  smg: { near: ['smg_1', 'smg_2'], far: 'smg_far', gain: 0.9 },
+  shotgun: { near: ['shotgun_1', 'shotgun_2'], far: 'shotgun_far', gain: 0.9 },
+  sniper: { near: ['sniper_1', 'sniper_2'], far: 'sniper_far', gain: 0.85 },
+  pistol: { near: ['pistol_1', 'pistol_2'], far: 'pistol_far', gain: 0.95 },
+};
+
 export class SoundEngine {
   constructor() {
     this.ctx = null;
@@ -27,6 +38,107 @@ export class SoundEngine {
     const d = this.noiseBuffer.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     this.enabled = true;
+
+    // outdoor reverb tail + canyon echo (shared sends)
+    const rlen = Math.floor(this.ctx.sampleRate * 1.8);
+    const ir = this.ctx.createBuffer(2, rlen, this.ctx.sampleRate);
+    for (let c = 0; c < 2; c++) {
+      const ch = ir.getChannelData(c);
+      for (let i = 0; i < rlen; i++) ch[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / rlen, 3.2);
+    }
+    this.reverb = this.ctx.createConvolver();
+    this.reverb.buffer = ir;
+    const rOut = this.ctx.createGain(); rOut.gain.value = 0.6;
+    this.reverb.connect(rOut); rOut.connect(this.master);
+    this.echo = this.ctx.createDelay(1);
+    this.echo.delayTime.value = 0.34;
+    const fb = this.ctx.createGain(); fb.gain.value = 0.3;
+    const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2400;
+    this.echo.connect(lp); lp.connect(fb); fb.connect(this.echo);
+    const eOut = this.ctx.createGain(); eOut.gain.value = 0.5;
+    lp.connect(eOut); eOut.connect(this.master);
+
+    this._loadSamples();
+  }
+
+  async _loadSamples() {
+    this.buffers = {};
+    const base = import.meta.env.BASE_URL + 'audio/';
+    await Promise.all(SAMPLE_FILES.map(async (n) => {
+      try {
+        const r = await fetch(base + n + '.mp3');
+        this.buffers[n] = await this.ctx.decodeAudioData(await r.arrayBuffer());
+      } catch (e) { console.warn('sound failed', n, e); }
+    }));
+  }
+
+  /** Play a decoded sample. Returns false if it isn't loaded yet. */
+  _play(name, { vol = 1, pan = 0, rate = 1, wet = 0.18, echo = 0.1, at = 0, dur = 0, lp = 0 } = {}) {
+    const buf = this.buffers && this.buffers[name];
+    if (!buf || !this.enabled) return false;
+    const t0 = this.now() + at;
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf; src.playbackRate.value = rate;
+    let node = src;
+    if (lp) { const f = this.ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = lp; src.connect(f); node = f; }
+    const g = this.ctx.createGain(); g.gain.value = vol;
+    node.connect(g);
+    let out = g;
+    if (pan && this.ctx.createStereoPanner) { const p = this.ctx.createStereoPanner(); p.pan.value = pan; g.connect(p); out = p; }
+    out.connect(this.master);
+    if (wet > 0) { const s = this.ctx.createGain(); s.gain.value = wet; out.connect(s); s.connect(this.reverb); }
+    if (echo > 0) { const s = this.ctx.createGain(); s.gain.value = echo; out.connect(s); s.connect(this.echo); }
+    const len = dur || buf.duration / rate;
+    if (dur) { g.gain.setValueAtTime(vol, t0 + Math.max(0, dur - 0.6)); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur); }
+    src.start(t0); src.stop(t0 + len + 0.1);
+    return true;
+  }
+
+  /** Real recorded gunshot. far=true uses the distant recording (for bots). */
+  gun(id, { pan = 0, vol = 1, far = false } = {}) {
+    if (!this.enabled) return;
+    if (id === 'rocket') return this.rocketLaunch(vol, pan);
+    const set = GUN_SAMPLES[id] || GUN_SAMPLES.rifle;
+    const name = far ? set.far : set.near[(Math.random() * set.near.length) | 0];
+    const ok = this._play(name, { vol: set.gain * vol, pan, rate: 0.97 + Math.random() * 0.06,
+      wet: far ? 0.3 : 0.18, echo: far ? 0.22 : 0.12 });
+    if (!ok) this.plasma(pan); // samples still decoding
+  }
+
+  rocketLaunch(vol = 1, pan = 0) {
+    this._noise(0.9, { type: 'bandpass', freq: 700, q: 0.5, gain: 0.45 * vol, pan });
+    this._noise(0.35, { type: 'lowpass', freq: 500, gain: 0.6 * vol, pan });
+    this._tone(0.5, { type: 'sine', f0: 110, f1: 35, gain: 0.6 * vol, pan });
+    this._play('shotgun_1', { vol: 0.8 * vol, pan, rate: 0.55, lp: 2500, dur: 1.4, wet: 0.25 });
+  }
+
+  _click({ f = 2400, gain = 0.25, at = 0, low = 160 } = {}) {
+    this._noise(0.025, { type: 'bandpass', freq: f, q: 3, gain, at });
+    this._noise(0.05, { type: 'bandpass', freq: low * 3, q: 1.2, gain: gain * 0.9, at });
+    this._tone(0.04, { type: 'sine', f0: low, f1: low * 0.5, gain: gain * 0.6, at });
+  }
+  magOut() { this._click({ f: 1800, gain: 0.22, low: 140 }); this._noise(0.12, { type: 'bandpass', freq: 1100, q: 1, gain: 0.07, at: 0.03 }); }
+  magIn() { this._click({ f: 2600, gain: 0.3, low: 180 }); this._click({ at: 0.07, f: 3200, gain: 0.18 }); }
+  boltRack() { this._click({ f: 1500, gain: 0.32, low: 120 }); this._click({ at: 0.11, f: 2900, gain: 0.32, low: 200 }); }
+  dryFire() { this._click({ f: 3400, gain: 0.2, low: 200 }); }
+  pinPull() { this._click({ f: 3800, gain: 0.2 }); this._tone(0.25, { type: 'sine', f0: 4200, f1: 3600, gain: 0.03, at: 0.02 }); }
+
+  /** Real muzzle blast pitched way down = deep explosion, plus sub thump and flying debris. */
+  explosion(vol = 1) {
+    const v = Math.min(1.3, vol);
+    const ok = this._play('shotgun_1', { vol: 1.0 * v, rate: 0.3, lp: 1800, dur: 3.2, wet: 0.35, echo: 0.25 });
+    if (ok) {
+      this._play('sniper_1', { vol: 0.8 * v, rate: 0.42, lp: 2600, at: 0.02, dur: 2.6, wet: 0.3 });
+      this._play('shotgun_2', { vol: 0.45 * v, rate: 0.8, at: 0.01, dur: 1.2, wet: 0.2 });
+      this._tone(1.3, { type: 'sine', f0: 70, f1: 24, gain: 0.75 * v });
+      this._noise(2.2, { type: 'lowpass', freq: 420, gain: 0.5 * v });
+      for (let i = 0; i < 14; i++) {
+        this._noise(0.05 + Math.random() * 0.08, { type: 'bandpass', freq: 1200 + Math.random() * 3500, q: 3, gain: 0.06 * v, at: 0.25 + Math.random() * 1.4 });
+      }
+      return;
+    }
+    this._tone(0.9, { type: 'sine', f0: 150, f1: 28, gain: 0.8 * vol });
+    this._noise(1.1, { type: 'lowpass', freq: 900, gain: 0.65 * vol });
   }
 
   resume() { if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume(); }
@@ -130,18 +242,11 @@ export class SoundEngine {
     }
   }
 
-  /** Sizzling impact of energy on metal. */
+  /** Bullet hitting metal / concrete. */
   impactSizzle(pan = 0, vol = 1) {
-    this._noise(0.22, { type: 'highpass', freq: 4200, gain: 0.12 * vol, pan });
-    this._tone(0.15, { type: 'sine', f0: 3000, f1: 900, gain: 0.04 * vol, pan });
-  }
-
-  /** Deep explosion boom. */
-  explosion(vol = 1) {
-    this._tone(0.9, { type: 'sine', f0: 150, f1: 28, gain: 0.8 * vol });
-    this._tone(0.5, { type: 'triangle', f0: 90, f1: 30, gain: 0.5 * vol });
-    this._noise(1.1, { type: 'lowpass', freq: 900, gain: 0.65 * vol });
-    this._noise(0.4, { type: 'bandpass', freq: 2200, q: 0.7, gain: 0.25 * vol });
+    this._noise(0.05, { type: 'bandpass', freq: 2200, q: 1.2, gain: 0.22 * vol, pan });
+    this._noise(0.12, { type: 'lowpass', freq: 700, gain: 0.14 * vol, pan });
+    this._tone(0.04, { type: 'triangle', f0: 900, f1: 300, gain: 0.05 * vol, pan });
   }
 
   /** Grenade beep tick. */
@@ -203,9 +308,10 @@ export class SoundEngine {
     this._noise(0.1, { type: 'bandpass', freq: 350, q: 1, gain: 0.2 * vol });
   }
 
-  /** Ricochet chirp. */
+  /** Ricochet whine. */
   ricochet(pan = 0) {
-    this._tone(0.16, { type: 'sine', f0: 2400 + Math.random() * 800, f1: 400, gain: 0.06, pan });
+    this._tone(0.28, { type: 'sine', f0: 2800 + Math.random() * 600, f1: 700, gain: 0.07, pan });
+    this._noise(0.18, { type: 'bandpass', freq: 3500, q: 6, gain: 0.05, pan });
   }
 
   /** Subtle kill confirm tick. */

@@ -59,6 +59,8 @@ export class Game {
     mk('enemy', -34.2, 0.5, 6.2, 'E-2', [V3(-33.5, 0.5, 6), V3(-35.2, 0.5, 9.5)]);
     // beat 3: catwalk beside the fuel canister
     mk('enemy', 8, 4.2, 41, 'E-3', [V3(6, 4.2, 41), V3(12, 4.2, 41)]);
+    // extra hostile covering the hangar mouth
+    mk('enemy', -16, 0, -27.5, 'E-6', [V3(-17, 0, -28), V3(-12, 0, -28)]);
     // beat 5/7: pushers waiting on the east pad
     this.pusher1 = mk('enemy', 35, 5, -10, 'E-4', []);
     this.pusher2 = mk('enemy', 41, 5, -14, 'E-5', []);
@@ -67,8 +69,6 @@ export class Game {
     // ---- allies (purple) ----
     mk('ally', -14, 0, 10, 'A-1', [V3(-14, 0, 10), V3(-24, 0, -6), V3(-25, 0, -22)]);
     mk('ally', -18, 0, 16, 'A-2', [V3(-18, 0, 16), V3(-30, 0, 2), V3(-36, 0.5, 4)]);
-    mk('ally', 0, 0, 22, 'A-3', [V3(0, 0, 22), V3(2, 0, 6), V3(3, 0, -8)]);
-    mk('ally', -4, 0, 27, 'A-4', [V3(-4, 0, 27), V3(8, 0, 32), V3(16, 0, 30)]);
 
     // open hangar door shortly after start (teal glow beat)
     setTimeout(() => { if (this.state === 'live') this.ctx.world.openHangarDoor(); }, 600);
