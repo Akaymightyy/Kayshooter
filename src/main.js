@@ -17,6 +17,8 @@ import { Effects, BoltSystem } from './effects.js';
 import { SoundEngine } from './audio.js';
 import { Player } from './player.js';
 import { Game } from './game.js';
+import { preload } from './models.js';
+import { addDecor } from './decor.js';
 
 const dom = {
   crosshair: document.getElementById('crosshair'),
@@ -32,7 +34,7 @@ const dom = {
 };
 
 // ---------------- renderer / composer ----------------
-const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
@@ -52,17 +54,31 @@ const rt = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, {
 });
 const composer = new EffectComposer(renderer, rt);
 composer.addPass(new RenderPass(scene, camera));
+
+// the gun is drawn on top in its own scene, so it never clips into walls
+const vmScene = new THREE.Scene();
+const vmCamera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.02, 10);
+const vmSun = new THREE.DirectionalLight(0xfff3dd, 2.0);
+vmSun.position.set(-1, 2, 1.5);
+vmScene.add(vmSun, new THREE.HemisphereLight(0xbfdfff, 0xc9a580, 0.9));
+const vmPass = new RenderPass(vmScene, vmCamera);
+vmPass.clear = false;
+vmPass.clearDepth = true;
+composer.addPass(vmPass);
 const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.52, 0.45, 0.82);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 
 // ---------------- game objects ----------------
-const ctx = { scene, camera, renderer, dom };
+const ctx = { scene, camera, renderer, dom, vmCamera };
 ctx.audio = new SoundEngine();
 ctx.world = new World(scene, renderer);
 ctx.fx = new Effects(scene);
 ctx.player = new Player(ctx);
-camera.add(ctx.player.rig);
+vmScene.add(ctx.player.rig);
+vmScene.environment = scene.environment;
+vmScene.environmentIntensity = 0.7;
+const updateDecor = addDecor(ctx.world);
 ctx.missions = new Missions();
 ctx.game = new Game(ctx);
 ctx.game.initBolts(BoltSystem);
@@ -79,10 +95,16 @@ const gamepad = initGamepad(player, game);
 const settings = initSettings({ composer, bloom, audio: ctx.audio, player, world, renderer });
 initLobby(settings, ctx.missions);
 const hud = demoMode ? null : new Hud(ctx, dom, settings);
-if (demoMode) ctx.player.rig.visible = false;
 
 // ---------------- flow ----------------
+let assetsReady = false;
+dom.startBtn.textContent = 'LOADING…';
+preload()
+  .catch((e) => console.warn('model load failed', e))
+  .finally(() => { assetsReady = true; dom.startBtn.textContent = 'PLAY'; });
+
 function startGame() {
+  if (!assetsReady) return;
   audio.init();
   audio.resume();
   audio.startWind();
@@ -128,11 +150,17 @@ window.addEventListener('keyup', (e) => {
 });
 window.addEventListener('mousedown', (e) => {
   if (demoMode) return;
-  if (document.pointerLockElement === renderer.domElement && e.button === 0) player.mouseDown = true;
+  if (document.pointerLockElement !== renderer.domElement) return;
+  if (e.button === 0) player.mouseDown = true;
+  if (e.button === 2) player.ads = true;
 });
 window.addEventListener('mouseup', (e) => {
   if (e.button === 0) player.mouseDown = false;
+  if (e.button === 2) player.ads = false;
 });
+window.addEventListener('wheel', (e) => {
+  if (document.pointerLockElement === renderer.domElement) player.switchWeapon(player.wi + Math.sign(e.deltaY));
+}, { passive: true });
 window.addEventListener('mousemove', (e) => {
   if (document.pointerLockElement === renderer.domElement) player.look(e.movementX, e.movementY);
 });
@@ -141,6 +169,8 @@ window.addEventListener('contextmenu', (e) => e.preventDefault());
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
+  vmCamera.aspect = camera.aspect;
+  vmCamera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
   composer.setSize(window.innerWidth, window.innerHeight);
 });
@@ -181,6 +211,7 @@ function loop() {
     if (hud) hud.update(dt);
   }
 
+  updateDecor(dt);
   composer.render();
 }
 loop();

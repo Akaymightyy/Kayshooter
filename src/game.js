@@ -229,12 +229,13 @@ export class Game {
   }
 
   onBoltHit(hit, bolt) {
+    if (bolt.rocket) { this.explodeGrenade(hit.point.clone()); return; }
     const fx = this.ctx.fx;
     const audio = this.ctx.audio;
     const { pan, vol } = this.spatial(hit.point);
 
     if (hit.bot) {
-      const dmg = bolt.team === 'enemy' ? CONFIG.LASER_DMG_BOT : (hit.head ? CONFIG.BOLT_DMG_HEAD : CONFIG.BOLT_DMG_BODY);
+      const dmg = bolt.team === 'enemy' ? CONFIG.LASER_DMG_BOT : (hit.head ? (bolt.headDmg ?? CONFIG.BOLT_DMG_HEAD) : (bolt.dmg ?? CONFIG.BOLT_DMG_BODY));
       const byPlayer = bolt.team === 'player';
       fx.impact(hit.point, hit.normal, hit.bot.T.accent);
       audio.impactSizzle(pan, vol);
@@ -379,7 +380,6 @@ export class Game {
   removeBot(bot, immediate) {
     const idx = this.bots.indexOf(bot);
     if (idx >= 0) this.bots.splice(idx, 1);
-    if (bot.ragdoll) for (const r of bot.ragdoll) this.ctx.scene.remove(r.obj);
     this.ctx.scene.remove(bot.group);
   }
 

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { COLORS, CONFIG } from './config.js';
-import { gunScreenTexture, glowSprite } from './textures.js';
+import { WEAPONS, getStartWeapon } from './weapons.js';
+import { loadGun } from './models.js';
 
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 
@@ -14,7 +15,6 @@ export class Player {
     this.alive = true;
     this.hp = CONFIG.PLAYER_HP;
     this.fuel = CONFIG.JET_MAX_FUEL;
-    this.ammo = CONFIG.MAG_SIZE;
     this.grenades = CONFIG.GRENADES;
     this.grounded = true;
     this.lastDamageT = 99;
@@ -40,6 +40,14 @@ export class Player {
     this.stepDist = 0;
     this.fov = CONFIG.FOV;
 
+    // weapons
+    this.wi = getStartWeapon();
+    this.mags = WEAPONS.map((w) => w.mag);
+    this.ammo = this.weapon.mag;
+    this.ads = false;
+    this.adsK = 0;
+    this.switchT = 0;
+
     // viewmodel
     this._buildViewmodel();
 
@@ -48,187 +56,50 @@ export class Player {
   }
 
   // ---------------- viewmodel ----------------
+  get weapon() { return WEAPONS[this.wi]; }
+
   _buildViewmodel() {
-    // white gloss ceramic armour + dark steel + purple gloves
-    const body = new THREE.MeshStandardMaterial({ color: 0xf2f4f6, roughness: 0.18, metalness: 0.28, envMapIntensity: 1.35 });
-    const bodySoft = new THREE.MeshStandardMaterial({ color: 0xe4e8ec, roughness: 0.32, metalness: 0.24, envMapIntensity: 1.0 });
-    const dark = new THREE.MeshStandardMaterial({ color: 0x191c20, roughness: 0.4, metalness: 0.72 });
-    const gripMat = new THREE.MeshStandardMaterial({ color: 0x24272b, roughness: 0.66, metalness: 0.3 });
-    const glove = new THREE.MeshStandardMaterial({ color: 0x6a48c8, roughness: 0.52, metalness: 0.16 });
-    const gloveDark = new THREE.MeshStandardMaterial({ color: 0x53349e, roughness: 0.55, metalness: 0.18 });
-    const pinkMat = new THREE.MeshStandardMaterial({ color: COLORS.pink, emissive: COLORS.pink, emissiveIntensity: 2.6, toneMapped: false });
-    const tealMat = new THREE.MeshStandardMaterial({ color: COLORS.teal, emissive: COLORS.teal, emissiveIntensity: 2.0, toneMapped: false });
+    const glove = new THREE.MeshStandardMaterial({ color: 0x2b2f36, roughness: 0.6, metalness: 0.2 });
+    const sleeve = new THREE.MeshStandardMaterial({ color: 0x4a5a3c, roughness: 0.8 });
 
     this.rig = new THREE.Group();
     this.gunGroup = new THREE.Group();
     this.rig.add(this.gunGroup);
 
-    const mk = (geo, mat, x = 0, y = 0, z = 0, parent = this.gunGroup) => {
-      const m = new THREE.Mesh(geo, mat);
-      m.position.set(x, y, z);
-      parent.add(m);
-      return m;
-    };
-
-    // --- white glossy receiver ---
-    mk(new THREE.BoxGeometry(0.07, 0.11, 0.5), body, 0, 0, -0.02);
-    // inset dark side cheeks (panel seam look)
-    mk(new THREE.BoxGeometry(0.012, 0.07, 0.32), dark, 0.037, -0.006, -0.03);
-    mk(new THREE.BoxGeometry(0.012, 0.07, 0.32), dark, -0.037, -0.006, -0.03);
-    // top spine / upper housing
-    mk(new THREE.BoxGeometry(0.054, 0.028, 0.44), bodySoft, 0, 0.066, -0.06);
-    // under-barrel rail block
-    mk(new THREE.BoxGeometry(0.05, 0.045, 0.34), body, 0, -0.072, -0.06);
-    // barrel
-    const barrel = mk(new THREE.CylinderGeometry(0.024, 0.028, 0.36, 12), body, 0, 0.01, -0.44);
-    barrel.rotation.x = Math.PI / 2;
-    // hex handguard with dark vent slots
-    const shroud = mk(new THREE.CylinderGeometry(0.044, 0.05, 0.2, 6), bodySoft, 0, 0.01, -0.27);
-    shroud.rotation.x = Math.PI / 2;
-    for (let i = 0; i < 3; i++) {
-      mk(new THREE.BoxGeometry(0.104, 0.012, 0.02), dark, 0, 0.012, -0.22 - i * 0.05);
-    }
-    // muzzle brake + white collar + glow tip
-    const muzzleMesh = mk(new THREE.CylinderGeometry(0.042, 0.048, 0.1, 12), dark, 0, 0.01, -0.57);
-    muzzleMesh.rotation.x = Math.PI / 2;
-    const collar = mk(new THREE.TorusGeometry(0.046, 0.009, 8, 16), body, 0, 0.01, -0.525);
-    const muzzleGlow = mk(new THREE.CircleGeometry(0.03, 12), tealMat, 0, 0.01, -0.624);
-    muzzleGlow.rotation.y = Math.PI;
-    // stock (white shell + dark recoil pad + cheek riser)
-    const stock = mk(new THREE.BoxGeometry(0.055, 0.085, 0.2), body, 0, -0.005, 0.34);
-    stock.rotation.x = 0.06;
-    mk(new THREE.BoxGeometry(0.06, 0.1, 0.045), gripMat, 0, -0.008, 0.45);
-    mk(new THREE.BoxGeometry(0.045, 0.028, 0.14), bodySoft, 0, 0.048, 0.36);
-    // top rail + picatinny notches
-    mk(new THREE.BoxGeometry(0.042, 0.016, 0.36), dark, 0, 0.086, -0.1);
-    for (let i = 0; i < 7; i++) {
-      mk(new THREE.BoxGeometry(0.048, 0.008, 0.012), dark, 0, 0.095, -0.24 + i * 0.048);
-    }
-    // pistol grip (dark) + white base plate
-    const grip = mk(new THREE.BoxGeometry(0.042, 0.13, 0.06), gripMat, 0, -0.118, 0.15);
-    grip.rotation.x = 0.3;
-    mk(new THREE.BoxGeometry(0.05, 0.014, 0.07), bodySoft, 0, -0.062, 0.145);
-    // trigger + guard hint
-    mk(new THREE.BoxGeometry(0.008, 0.03, 0.008), dark, 0, -0.062, 0.075);
-
-    // --- black scope with small screen ---
-    const scope = new THREE.Group();
-    scope.position.set(0, 0.128, -0.06);
-    this.gunGroup.add(scope);
-    const tube = mk(new THREE.CylinderGeometry(0.024, 0.024, 0.2, 12), dark, 0, 0, 0, scope);
-    tube.rotation.x = Math.PI / 2;
-    const bell = mk(new THREE.CylinderGeometry(0.032, 0.026, 0.06, 12), dark, 0, 0, -0.12, scope);
-    bell.rotation.x = Math.PI / 2;
-    const ocular = mk(new THREE.CylinderGeometry(0.028, 0.024, 0.05, 12), dark, 0, 0, 0.11, scope);
-    ocular.rotation.x = Math.PI / 2;
-    // glowing lens (front) + dark rear glass
-    const lens = mk(new THREE.CircleGeometry(0.025, 14),
-      new THREE.MeshStandardMaterial({ color: 0x9adfff, emissive: 0x35b8d8, emissiveIntensity: 0.9, roughness: 0.15, metalness: 0.4, toneMapped: false }),
-      0, 0, -0.151, scope);
-    lens.rotation.y = Math.PI;
-    mk(new THREE.CircleGeometry(0.021, 12),
-      new THREE.MeshStandardMaterial({ color: 0x101418, roughness: 0.1, metalness: 0.6 }),
-      0, 0, 0.136, scope);
-    // scope mounts
-    mk(new THREE.BoxGeometry(0.028, 0.03, 0.026), dark, 0, -0.03, -0.06, scope);
-    mk(new THREE.BoxGeometry(0.028, 0.03, 0.026), dark, 0, -0.03, 0.05, scope);
-    // turrets
-    const tur1 = mk(new THREE.CylinderGeometry(0.011, 0.011, 0.022, 8), gripMat, 0, 0.03, -0.03, scope);
-    const tur2 = mk(new THREE.CylinderGeometry(0.011, 0.011, 0.022, 8), gripMat, 0.026, 0, -0.03, scope);
-    tur1.rotation.z = 0; tur2.rotation.z = Math.PI / 2;
-    // small side screen on the scope
-    const screenMat = new THREE.MeshBasicMaterial({ map: gunScreenTexture(), toneMapped: false });
-    const bezelR = mk(new THREE.BoxGeometry(0.008, 0.034, 0.056), gripMat, 0.024, 0, 0.01, scope);
-    const screen = mk(new THREE.PlaneGeometry(0.05, 0.028), screenMat, 0.029, 0, 0.01, scope);
-    screen.rotation.y = Math.PI / 2;
-    mk(new THREE.BoxGeometry(0.008, 0.034, 0.056), gripMat, -0.024, 0, 0.01, scope);
-    const screenL = mk(new THREE.PlaneGeometry(0.05, 0.028), screenMat, -0.029, 0, 0.01, scope);
-    screenL.rotation.y = -Math.PI / 2;
-    screen.renderOrder = screenL.renderOrder = 2;
-
-    // --- glowing pink coil cell mounted on the right side ---
-    this.magGroup = new THREE.Group();
-    this.magBaseY = -0.016;
-    const cellHousing = mk(new THREE.CylinderGeometry(0.03, 0.03, 0.24, 14), dark, 0, 0, 0, this.magGroup);
-    cellHousing.rotation.x = Math.PI / 2;
-    const cellCore = mk(new THREE.CylinderGeometry(0.016, 0.016, 0.2, 10), pinkMat, 0, 0, 0, this.magGroup);
-    cellCore.rotation.x = Math.PI / 2;
-    this.coilMats = [];
-    for (let i = 0; i < 6; i++) {
-      const mat = pinkMat.clone();
-      this.coilMats.push(mat);
-      const ring = mk(new THREE.TorusGeometry(0.035, 0.009, 8, 20), mat, 0, 0, -0.088 + i * 0.035, this.magGroup);
-      // torus already encircles Z — no rotation needed
-    }
-    for (const s of [-1, 1]) {
-      const cap = mk(new THREE.CylinderGeometry(0.034, 0.034, 0.018, 14), body, 0, 0, s * 0.126, this.magGroup);
-      cap.rotation.x = Math.PI / 2;
-    }
-    mk(new THREE.BoxGeometry(0.014, 0.052, 0.26), dark, -0.024, 0, 0, this.magGroup);
-    this.magGroup.position.set(0.062, this.magBaseY, -0.05);
-    this.gunGroup.add(this.magGroup);
-
-    // --- purple gloves ---
-    const mkHand = (scale, rot) => {
-      const h = new THREE.Group();
-      const palm = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), glove);
-      palm.scale.set(1.15, 0.8, 1.4);
-      h.add(palm);
-      for (let i = 0; i < 3; i++) {
-        const f = new THREE.Mesh(new THREE.CapsuleGeometry(0.014, 0.05, 2, 6), glove);
-        f.position.set(-0.032 + i * 0.032, 0.01, -0.075);
-        f.rotation.x = 1.25;
-        h.add(f);
-      }
-      const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.016, 0.04, 2, 6), glove);
-      thumb.position.set(scale > 0 ? 0.045 : -0.045, 0.02, -0.03);
-      thumb.rotation.z = scale > 0 ? -0.7 : 0.7;
-      thumb.rotation.x = 0.5;
-      h.add(thumb);
-      // white armour plate on the back of the hand
-      const plate = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.018, 0.06), bodySoft);
-      plate.position.set(0, 0.045, 0.01);
-      h.add(plate);
-      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.062, 0.09, 10), gloveDark);
-      cuff.rotation.x = Math.PI / 2 - 0.5;
-      cuff.position.set(0, -0.02, 0.1);
-      h.add(cuff);
-      h.position.z = 0.09;
-      return h;
-    };
-    this.handR = mkHand(1);
-    this.handR.position.set(0.005, -0.115, 0.16);
-    this.handR.rotation.z = 0.15;
-    this.gunGroup.add(this.handR);
-    this.handL = mkHand(-1);
-    this.handL.position.set(-0.005, -0.075, -0.22);
-    this.handL.rotation.set(0.5, 0, 0.1);
-    this.gunGroup.add(this.handL);
-    // purple forearms with white armour bands
-    const mkArm = (x, y, z, rot, side) => {
+    // arm = glove + sleeve running back toward the bottom of the screen
+    const mkArm = (dir) => {
       const a = new THREE.Group();
-      a.position.set(x, y, z);
-      a.rotation.set(...rot);
-      const sleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.048, 0.26, 3, 8), gloveDark);
-      a.add(sleeve);
-      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.055, 0.045, 10), bodySoft);
-      band.position.y = 0.1;
-      a.add(band);
+      const palm = new THREE.Mesh(new THREE.CapsuleGeometry(0.034, 0.04, 4, 10), glove);
+      palm.rotation.x = Math.PI / 2;
+      const d = new THREE.Vector3(...dir).normalize();
+      const fore = new THREE.Mesh(new THREE.CapsuleGeometry(0.04, 0.34, 4, 10), sleeve);
+      fore.position.copy(d).multiplyScalar(0.23);
+      fore.quaternion.setFromUnitVectors(V3(0, 1, 0), d);
+      a.add(palm, fore);
       this.gunGroup.add(a);
       return a;
     };
-    mkArm(0.1, -0.22, 0.38, [1.15, 0.1, -0.35], 1);
-    mkArm(-0.12, -0.18, -0.05, [1.35, -0.15, 0.3], -1);
+    this.handR = mkArm([0.35, -0.45, 0.8]);
+    this.handL = mkArm([-0.65, -0.5, 0.55]);
 
-    // muzzle anchor
+    this.magGroup = new THREE.Object3D(); // reload steam origin
+    this.magGroup.position.set(0, -0.05, -0.05);
     this.muzzleAnchor = new THREE.Object3D();
-    this.muzzleAnchor.position.set(0, 0.012, -0.62);
-    this.gunGroup.add(this.muzzleAnchor);
-
-    // muzzle light
     this.muzzleLight = new THREE.PointLight(COLORS.pink, 0, 7, 2.0);
-    this.muzzleLight.position.set(0, 0, -0.7);
-    this.gunGroup.add(this.muzzleLight);
+    this.gunGroup.add(this.magGroup, this.muzzleAnchor, this.muzzleLight);
+
+    this.guns = WEAPONS.map((w) => {
+      const holder = new THREE.Group();
+      holder.visible = false;
+      this.gunGroup.add(holder);
+      loadGun(w).then((g) => {
+        holder.add(g);
+        holder.userData.size = g.userData.size;
+        if (w === this.weapon) this._poseWeapon();
+      }).catch((e) => console.warn('gun failed to load', w.id, e));
+      return holder;
+    });
+    this._poseWeapon();
 
     // jet flames at lower frame edges (attached to camera rig)
     this.jetCones = [];
@@ -248,14 +119,51 @@ export class Player {
     }
 
     // base transform
-    this.rig.position.set(0.26, -0.28, -0.5);
-    this.rig.rotation.set(0, -0.06, 0);
+    this.rig.position.set(0.2, -0.22, -0.55);
+    this.rig.rotation.set(0, 0.04, 0);
+  }
+
+  _poseWeapon() {
+    const w = this.weapon;
+    this.guns.forEach((g, i) => { g.visible = i === this.wi; });
+    const size = this.guns[this.wi].userData.size || V3(0.06, 0.15, w.len);
+    const half = size.z / 2;
+    this.muzzleAnchor.position.set(0, size.y * 0.18, -half - 0.02);
+    this.muzzleLight.position.copy(this.muzzleAnchor.position);
+    this.handR.position.set(0.01, -size.y * 0.3, half * 0.35);
+    this.handL.position.set(-0.015, -size.y * 0.22, -half * (w.id === 'pistol' ? -0.5 : 0.35));
+  }
+
+  switchWeapon(i) {
+    i = ((i % WEAPONS.length) + WEAPONS.length) % WEAPONS.length;
+    if (!this.alive || i === this.wi) return;
+    this.mags[this.wi] = this.ammo;
+    this.wi = i;
+    this.ammo = this.mags[i];
+    this.reloadT = -1; this.inspectT = -1; this._reloadSteam = false;
+    this.ads = false;
+    this.switchT = 0.35;
+    this.fireCooldown = 0.35;
+    this._poseWeapon();
+    this.ctx.audio.beep();
+  }
+
+  /** Viewmodel-space object -> world position, matching where it appears on screen. */
+  vmToWorld(obj) {
+    const p = obj.getWorldPosition(new THREE.Vector3());
+    const cam = this.ctx.camera;
+    const k = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) / Math.tan(THREE.MathUtils.degToRad(this.ctx.vmCamera.fov / 2));
+    p.x *= k; p.y *= k;
+    cam.updateMatrixWorld();
+    return p.applyMatrix4(cam.matrixWorld);
   }
 
   // ---------------- input ----------------
   onKey(code, down) {
     this.keys[code] = down;
     if (!down) return;
+    if (/^Digit[1-6]$/.test(code)) this.switchWeapon(+code.slice(5) - 1);
+    if (code === 'KeyQ') this.switchWeapon(this.wi + 1);
     if (code === 'KeyR') this.startReload();
     if (code === 'KeyF') this.startInspect();
     if (code === 'KeyG') this.throwGrenade();
@@ -263,8 +171,9 @@ export class Player {
 
   look(dx, dy) {
     if (!this.alive) return;
-    this.yaw -= dx * 0.0021 * (this.sens || 1);
-    this.pitch -= dy * 0.0021 * (this.sens || 1);
+    const sens = 0.0021 * (this.sens || 1) * (this.fov / CONFIG.FOV);
+    this.yaw -= dx * sens;
+    this.pitch -= dy * sens;
     this.pitch = Math.max(-1.5, Math.min(1.5, this.pitch));
     this.swayX += dx * 0.00045;
     this.swayY += dy * 0.00045;
@@ -282,7 +191,8 @@ export class Player {
 
   startReload() {
     if (this.reloadT >= 0 || this.inspectT >= 0 || !this.alive) return;
-    if (this.ammo >= CONFIG.MAG_SIZE) return;
+    if (this.ammo >= this.weapon.mag) return;
+    this.ads = false;
     this.reloadT = 0;
   }
 
@@ -377,21 +287,24 @@ export class Player {
       this.startReload();
       return;
     }
+    const w = this.weapon;
     this.ammo--;
-    this.fireCooldown = CONFIG.FIRE_INTERVAL;
-    const muzzleWorld = this.muzzleAnchor.getWorldPosition(new THREE.Vector3());
-    // aim at a point 55m along the crosshair ray, then converge from muzzle
-    const aim = this.eyePos().addScaledVector(this.forward, 55);
-    const dir = aim.sub(muzzleWorld).normalize();
-    dir.x += (Math.random() - 0.5) * 0.006;
-    dir.y += (Math.random() - 0.5) * 0.006;
-    dir.z += (Math.random() - 0.5) * 0.006;
-    dir.normalize();
-    this.ctx.fx.boltSystem.spawn(muzzleWorld, dir, 'player', CONFIG.BOLT_SPEED, CONFIG.BOLT_LIFE, 1);
+    this.fireCooldown = w.interval;
+    const muzzleWorld = this.vmToWorld(this.muzzleAnchor);
+    const spread = w.spread * (this.ads ? 0.35 : 1);
+    for (let n = 0; n < w.pellets; n++) {
+      // fly from the eye so shots land on the crosshair
+      const dir = this.forward;
+      dir.x += (Math.random() - 0.5) * spread;
+      dir.y += (Math.random() - 0.5) * spread;
+      dir.z += (Math.random() - 0.5) * spread;
+      const b = this.ctx.fx.boltSystem.spawn(this.eyePos(), dir.normalize(), 'player', w.speed, w.rocket ? 3 : CONFIG.BOLT_LIFE, 0);
+      if (b) { b.dmg = w.dmg; b.headDmg = w.head; b.rocket = !!w.rocket; }
+    }
     this.ctx.fx.muzzle(muzzleWorld, this.forward, COLORS.pinkHot);
-    this.muzzleLight.intensity = 22;
-    this.recoil = Math.min(1.6, this.recoil + 1.0);
-    this.recoilPitch += 0.011 + Math.random() * 0.004;
+    this.muzzleLight.intensity = 5;
+    this.recoil = Math.min(1.6, this.recoil + w.kick);
+    this.recoilPitch += (0.011 + Math.random() * 0.004) * w.kick;
     this.ctx.audio.plasma(0);
     this.ctx.game.onPlayerShot();
   }
@@ -588,14 +501,14 @@ export class Player {
         this.reloadT += dt;
         if (this.reloadT > 0.38 && !this._reloadSteam) {
           this._reloadSteam = true;
-          const m = this.magGroup.getWorldPosition(new THREE.Vector3());
+          const m = this.vmToWorld(this.magGroup);
           this.ctx.fx.steam(m, 8, 0.12);
           this.ctx.audio.steam(0.9);
         }
-        if (this.reloadT >= CONFIG.RELOAD_TIME) {
+        if (this.reloadT >= this.weapon.reload) {
           this.reloadT = -1;
           this._reloadSteam = false;
-          this.ammo = CONFIG.MAG_SIZE;
+          this.ammo = this.weapon.mag;
         }
       }
       if (this.inspectT >= 0) {
@@ -603,12 +516,12 @@ export class Player {
         const T = 1.5;
         if (this.inspectT > 0.4 && !this._inspSteam1) {
           this._inspSteam1 = true;
-          this.ctx.fx.steam(this.magGroup.getWorldPosition(new THREE.Vector3()), 6, 0.1);
+          this.ctx.fx.steam(this.vmToWorld(this.magGroup), 6, 0.1);
           this.ctx.audio.steam(0.7);
         }
         if (this.inspectT > 0.95 && !this._inspSteam2) {
           this._inspSteam2 = true;
-          this.ctx.fx.steam(this.magGroup.getWorldPosition(new THREE.Vector3()), 6, 0.1);
+          this.ctx.fx.steam(this.vmToWorld(this.magGroup), 6, 0.1);
         }
         if (this.inspectT >= T) this.inspectT = -1;
       }
@@ -649,24 +562,24 @@ export class Player {
     this.landDip += -this.landDip * Math.min(1, dt * 7);
 
     // base + offsets
-    let px = 0.26 + bobX - this.swayX * 0.7;
-    let py = -0.28 + bobY + this.swayY * 0.6 - this.landDip * 0.5 + (this.grounded ? 0 : THREE.MathUtils.clamp(-this.vel.y * 0.006, -0.05, 0.05));
-    let pz = -0.5 + this.recoil * 0.055;
+    this.switchT = Math.max(0, this.switchT - dt);
+    this.adsK += ((this.ads && this.alive ? 1 : 0) - this.adsK) * Math.min(1, dt * 14);
+    const hip = 1 - this.adsK;
+    const size = this.guns[this.wi].userData.size;
+    let px = (0.2 + bobX - this.swayX * 0.7) * hip;
+    let py = -0.22 * hip - ((size ? size.y : 0.15) * 0.55 + 0.04) * this.adsK - this.switchT * 0.9 + bobY * hip + this.swayY * 0.6 - this.landDip * 0.5 + (this.grounded ? 0 : THREE.MathUtils.clamp(-this.vel.y * 0.006, -0.05, 0.05));
+    let pz = -0.55 + this.recoil * 0.055;
     let rx = this.recoil * 0.1 + this.swayY * 0.5;
-    let ry = -0.06 - this.swayX * 0.8;
+    let ry = (0.04 - this.swayX * 0.8) * hip;
     let rz = 0;
 
     // reload anim
     if (this.reloadT >= 0) {
-      const k = this.reloadT / CONFIG.RELOAD_TIME;
+      const k = this.reloadT / this.weapon.reload;
       const pull = Math.sin(Math.min(1, k * 1.25) * Math.PI);
       rx -= pull * 0.5;
       py -= pull * 0.08;
       rz += pull * 0.55;
-      // mag slides out
-      const magPhase = THREE.MathUtils.smoothstep(k, 0.05, 0.3) - THREE.MathUtils.smoothstep(k, 0.55, 0.85);
-      this.magGroup.position.y = this.magBaseY - magPhase * 0.16;
-      this.magGroup.rotation.z = magPhase * 0.9;
     } else if (this.inspectT >= 0) {
       const k = this.inspectT / 1.5;
       const flip = THREE.MathUtils.smoothstep(k, 0.05, 0.55) - THREE.MathUtils.smoothstep(k, 0.6, 1.0);
@@ -676,13 +589,6 @@ export class Player {
       py += wave * 0.05;
       px -= wave * 0.06;
       ry += wave * 0.3;
-      const pulse = 1 + wave * 2.6;
-      for (const m of this.coilMats) m.emissiveIntensity = 2.3 * pulse;
-    } else {
-      this.magGroup.position.y += (this.magBaseY - this.magGroup.position.y) * Math.min(1, dt * 12);
-      this.magGroup.rotation.z += (0 - this.magGroup.rotation.z) * Math.min(1, dt * 12);
-      const pulse = 1 + Math.sin(t * 3.2) * 0.18 + this.recoil * 1.8;
-      for (const m of this.coilMats) m.emissiveIntensity = 2.3 * pulse;
     }
 
     // jetpack sway
@@ -693,6 +599,9 @@ export class Player {
 
     rig.position.set(px, py, pz);
     rig.rotation.set(rx, ry, rz);
+    const scoped = !!this.weapon.scope && this.adsK > 0.85;
+    rig.visible = this.alive && !scoped && !(this.ctx.game && this.ctx.game.demoMode);
+    document.body.classList.toggle('scoped', scoped && this.ctx.game.state === 'live');
 
     // muzzle light decay
     this.muzzleLight.intensity += -this.muzzleLight.intensity * Math.min(1, dt * 22);
@@ -750,8 +659,8 @@ export class Player {
     cam.rotation.set(this.pitch + this.recoilPitch, this.yaw, roll);
 
     // FOV
-    const targetFov = this.boosting ? CONFIG.FOV_BOOST : CONFIG.FOV;
-    this.fov += (targetFov - this.fov) * Math.min(1, dt * 7);
+    const targetFov = this.ads ? this.weapon.zoom : this.boosting ? CONFIG.FOV_BOOST : CONFIG.FOV;
+    this.fov += (targetFov - this.fov) * Math.min(1, dt * 12);
     if (Math.abs(cam.fov - this.fov) > 0.05) {
       cam.fov = this.fov;
       cam.updateProjectionMatrix();
@@ -766,7 +675,11 @@ export class Player {
     this.alive = true;
     this.hp = CONFIG.PLAYER_HP;
     this.fuel = CONFIG.JET_MAX_FUEL;
-    this.ammo = CONFIG.MAG_SIZE;
+    this.wi = getStartWeapon();
+    this.mags = WEAPONS.map((w) => w.mag);
+    this.ammo = this.weapon.mag;
+    this.ads = false; this.adsK = 0; this.switchT = 0;
+    this._poseWeapon();
     this.grenades = CONFIG.GRENADES;
     this.reloadT = -1;
     this.inspectT = -1;

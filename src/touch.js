@@ -18,6 +18,7 @@ export function initTouch(player, game, dom) {
     #tbJump { right: 132px; bottom: 42px; width: 72px; height: 72px; }
     #tbReload { right: 24px; bottom: 204px; width: 58px; height: 58px; }
     #tbGren { right: 96px; bottom: 156px; width: 54px; height: 54px; }
+    #tbAim { right: 162px; bottom: 126px; width: 54px; height: 54px; }
     #joyBase { position: absolute; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%;
       border: 2px solid rgba(255,255,255,.35); background: rgba(255,255,255,.08); display: none; }
     #joyBase::after { content: ''; position: absolute; inset: 26px; border-radius: 50%; border: 1px dashed rgba(255,255,255,.18); }
@@ -33,7 +34,8 @@ export function initTouch(player, game, dom) {
     <div class="tb" id="tbFire" data-tb="fire">FIRE</div>
     <div class="tb" id="tbJump" data-tb="jump">JET</div>
     <div class="tb" id="tbReload" data-tb="reload">RLD</div>
-    <div class="tb" id="tbGren" data-tb="gren">GRN</div>`;
+    <div class="tb" id="tbGren" data-tb="gren">GRN</div>
+    <div class="tb" id="tbAim" data-tb="aim">AIM</div>`;
   document.body.appendChild(ui);
   const joyBase = ui.querySelector('#joyBase'), joyKnob = ui.querySelector('#joyKnob');
 
@@ -54,6 +56,8 @@ export function initTouch(player, game, dom) {
     else if (k === 'jump') { player.onKey('Space', down); if (down) buzz(6); }
     else if (k === 'reload' && down) { player.onKey('KeyR', true); buzz(14); }
     else if (k === 'gren' && down) { player.onKey('KeyG', true); buzz(14); }
+    else if (k === 'aim' && down) { player.ads = !player.ads; buzz(8); }
+    else if (/^w\d$/.test(k) && down) { player.switchWeapon(+k[1]); buzz(10); }
     else if (k === 'pause' && down) window.dispatchEvent(new Event('ks-pause'));
   };
 

@@ -3,7 +3,7 @@ const KEY = 'ks_settings_v1';
 const QUALITY = { low: 0.65, med: 0.9, high: 1.35, ultra: 2.0 };
 
 export function initSettings({ composer, bloom, audio, player, world, renderer }) {
-  let s = { quality: 'med', bloom: true, shadows: true, glass: true, volume: 85, sens: 100 };
+  let s = { quality: matchMedia('(pointer: coarse)').matches ? 'med' : 'high', bloom: true, shadows: true, glass: true, volume: 85, sens: 100 };
   try { s = { ...s, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch (e) { /* ignore */ }
 
   const applyShadows = () => {

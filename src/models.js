@@ -1,24 +1,90 @@
-// Loads the CC0 weapon .glb files (credits: see CREDITS.md). Cached, mobile-friendly.
+// Loads and caches the CC0 .glb files (credits: see CREDITS.md).
+import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import { WEAPONS } from './weapons.js';
 
 const loader = new GLTFLoader();
 const cache = new Map();
-const BASE = '/models/weapons/';
+const BASE = import.meta.env.BASE_URL + 'models/';
 
-export const WEAPON_MODELS = {
-  blasterA: 'k-blaster-blaster-a.glb', blasterE: 'k-blaster-blaster-e.glb',
-  blasterH: 'k-blaster-blaster-h.glb', blasterP: 'k-blaster-blaster-p.glb',
-  scope: 'k-blaster-scope-large-a.glb', grenade: 'k-weapon-grenade.glb',
-  rocket: 'k-weapon-rocketlauncher.glb', assaultRifle: 'q-guns50-assaultrifle-1.glb',
-  bullpup: 'q-guns50-bullpup-1.glb', pistol: 'q-guns50-pistol-1.glb',
-  shotgun: 'q-guns50-shotgun-1.glb', sniper: 'q-guns50-sniperrifle-1.glb',
-  smg: 'q-guns50-submachinegun-1.glb',
-};
+export function load(path) {
+  if (!cache.has(path)) cache.set(path, loader.loadAsync(BASE + path + '.glb'));
+  return cache.get(path);
+}
 
-/** Returns a fresh clone of the model's scene (Promise<THREE.Group>). */
-export function loadWeapon(key) {
-  const file = WEAPON_MODELS[key];
-  if (!file) return Promise.reject(new Error('Unknown weapon: ' + key));
-  if (!cache.has(file)) cache.set(file, loader.loadAsync(BASE + file));
-  return cache.get(file).then((g) => g.scene.clone(true));
+/** Gun lying along -Z (muzzle forward), centred, `len` metres long. */
+export async function loadGun(w) {
+  const src = (await load('weapons/' + w.file)).scene.clone(true);
+  // the source materials are near-black: lift them so the gun reads clearly
+  src.traverse((o) => {
+    if (!o.isMesh) return;
+    const lift = (m) => {
+      const c = m.clone();
+      c.metalness = 0.35;
+      c.roughness = 0.42;
+      const hsl = c.color.getHSL({});
+      c.color.setHSL(hsl.h, hsl.s, 0.07 + hsl.l * 0.85);
+      return c;
+    };
+    o.material = Array.isArray(o.material) ? o.material.map(lift) : lift(o.material);
+  });
+  const turn = new THREE.Group();
+  turn.add(src);
+  let box = new THREE.Box3().setFromObject(src);
+  let size = box.getSize(new THREE.Vector3());
+  if (w.rocket) {
+    // this model stands upright: tip it forward
+    if (size.y >= size.x && size.y >= size.z) turn.rotation.x = -Math.PI / 2;
+  } else if (size.x > size.z) turn.rotation.y = Math.PI / 2;
+  const g = new THREE.Group();
+  g.add(turn);
+  box = new THREE.Box3().setFromObject(g);
+  size = box.getSize(new THREE.Vector3());
+  turn.position.sub(box.getCenter(new THREE.Vector3()));
+  g.scale.setScalar(w.len / Math.max(size.x, size.y, size.z));
+  g.userData.size = size.multiplyScalar(g.scale.x);
+  return g;
+}
+
+export const CHARACTERS = ['soldier', 'enemy', 'hazmat'];
+const chars = {};
+
+export function preload() {
+  return Promise.all([
+    ...CHARACTERS.map(async (n) => { chars[n] = await load('characters/q-toonshooter-character-' + n); }),
+    ...WEAPONS.map((w) => load('weapons/' + w.file)),
+  ]);
+}
+
+/** Animated soldier, 1.85 m tall, feet at y=0, facing +Z, holding `weaponNode`. Null until loaded. */
+export function makeCharacter(name, weaponNode) {
+  const gltf = chars[name];
+  if (!gltf) return null;
+  const model = cloneSkinned(gltf.scene);
+  const guns = ['AK', 'GrenadeLauncher', 'Knife_1', 'Knife_2', 'Pistol', 'Revolver', 'Revolver_Small',
+    'RocketLauncher', 'ShortCannon', 'Shotgun', 'Shovel', 'SMG', 'Sniper', 'Sniper_2'];
+  for (const n of guns) { const o = model.getObjectByName(n); if (o) o.visible = n === weaponNode; }
+  const mixer = new THREE.AnimationMixer(model);
+  const actions = {};
+  for (const c of gltf.animations) actions[c.name.split('|').pop()] = mixer.clipAction(c);
+  actions.Idle?.play();
+  mixer.update(0);
+  model.updateMatrixWorld(true);
+  const box = new THREE.Box3();
+  const v = new THREE.Vector3();
+  model.traverse((o) => {
+    if (!o.isMesh) return;
+    o.castShadow = true;
+    o.frustumCulled = false;
+    let p = o, isGun = false;
+    while (p) { if (guns.includes(p.name)) isGun = true; p = p.parent; }
+    if (isGun) return;
+    const pos = o.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i++) box.expandByPoint(o.getVertexPosition(i, v).applyMatrix4(o.matrixWorld));
+  });
+  const s = 1.85 / (box.max.y - box.min.y);
+  model.scale.multiplyScalar(s);
+  model.position.y = -box.min.y * s;
+  return { model, mixer, actions };
 }

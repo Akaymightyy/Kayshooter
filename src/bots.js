@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { COLORS, CONFIG } from './config.js';
+import { makeCharacter } from './models.js';
+import { WEAPONS } from './weapons.js';
 
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 
@@ -14,143 +16,34 @@ export const TEAMS = {
   },
 };
 
-export function buildBotMesh(teamKey) {
+const flameGeo = new THREE.ConeGeometry(0.09, 0.6, 8, 1, true);
+
+function buildBot(teamKey, name) {
   const T = TEAMS[teamKey];
-  const g = new THREE.Group();
-  const armorMat = new THREE.MeshStandardMaterial({ color: T.armor, roughness: 0.45, metalness: 0.5, envMapIntensity: 0.9 });
-  const darkMat = new THREE.MeshStandardMaterial({ color: T.dark, roughness: 0.4, metalness: 0.65 });
-  const accentMat = new THREE.MeshStandardMaterial({ color: T.accent, roughness: 0.4, metalness: 0.45 });
-  const visorMat = new THREE.MeshStandardMaterial({ color: T.visor, emissive: T.visor, emissiveIntensity: 2.6, toneMapped: false });
-  const flameMat = new THREE.MeshBasicMaterial({
-    color: T.flame, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
-  });
-  const flameCoreMat = new THREE.MeshBasicMaterial({
-    color: 0xfff3d6, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
-  });
+  const group = new THREE.Group();
+  const n = +name.split('-')[1] || 1;
+  const who = teamKey === 'ally' ? 'soldier' : n % 2 ? 'enemy' : 'hazmat';
+  const gun = WEAPONS[[0, 1, 2, 0, 3][(n - 1) % 5]];
+  const char = makeCharacter(who, gun.char);
+  if (char) group.add(char.model);
 
-  const parts = {};
-  const cast = (m) => { m.castShadow = true; return m; };
+  // team marker above the head
+  const mark = new THREE.Mesh(new THREE.OctahedronGeometry(0.09),
+    new THREE.MeshBasicMaterial({ color: teamKey === 'ally' ? 0x35e0d0 : 0xff5a2a, toneMapped: false }));
+  mark.position.y = 2.2;
+  group.add(mark);
 
-  // legs: thigh + armoured shin + boot
-  parts.legL = new THREE.Group();
-  const thighL = cast(new THREE.Mesh(new THREE.CapsuleGeometry(0.095, 0.26, 3, 8), darkMat));
-  thighL.position.y = -0.16;
-  parts.legL.add(thighL);
-  const shinL = cast(new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.32, 0.19), armorMat));
-  shinL.position.y = -0.42;
-  parts.legL.add(shinL);
-  const bootL = cast(new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.11, 0.3), darkMat));
-  bootL.position.set(0, -0.6, 0.04);
-  parts.legL.add(bootL);
-  parts.legL.position.set(0.15, 0.82, 0);
-  parts.legR = parts.legL.clone();
-  parts.legR.position.x = -0.15;
-  g.add(parts.legL, parts.legR);
-
-  // torso: armoured chest + abdomen + chest plate
-  parts.torso = cast(new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.44, 0.34), armorMat));
-  parts.torso.position.y = 1.17;
-  g.add(parts.torso);
-  const abdomen = cast(new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.24, 0.27), darkMat));
-  abdomen.position.y = 0.92;
-  g.add(abdomen);
-  const chest = cast(new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.26, 0.1), accentMat));
-  chest.position.set(0, 1.22, 0.2);
-  g.add(chest);
-  const collar = cast(new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.08, 0.32), darkMat));
-  collar.position.set(0, 1.42, 0);
-  g.add(collar);
-  // angular shoulder pauldrons
-  for (const s of [-1, 1]) {
-    const pad = cast(new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.15, 0.28), accentMat));
-    pad.position.set(s * 0.35, 1.38, 0);
-    pad.rotation.z = s * -0.22;
-    g.add(pad);
-  }
-
-  // head: helmet + faceplate + big glowing visor + antenna
-  parts.head = new THREE.Group();
-  const helm = cast(new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 10), armorMat));
-  parts.head.add(helm);
-  const faceplate = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.13, 0.12), darkMat);
-  faceplate.position.set(0, -0.015, 0.1);
-  parts.head.add(faceplate);
-  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.23, 0.075, 0.05), visorMat);
-  visor.position.set(0, 0.005, 0.165);
-  parts.head.add(visor);
-  const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.22, 5), darkMat);
-  antenna.position.set(0.14, 0.14, -0.04);
-  antenna.rotation.z = -0.25;
-  parts.head.add(antenna);
-  parts.head.position.y = 1.68;
-  g.add(parts.head);
-
-  // arms: upper arm + armoured forearm
-  parts.armL = new THREE.Group();
-  const upperL = cast(new THREE.Mesh(new THREE.CapsuleGeometry(0.07, 0.2, 3, 8), armorMat));
-  upperL.position.y = -0.14;
-  parts.armL.add(upperL);
-  const foreL = cast(new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.24, 0.16), darkMat));
-  foreL.position.y = -0.34;
-  parts.armL.add(foreL);
-  parts.armL.position.set(0.33, 1.36, 0);
-  parts.armR = parts.armL.clone();
-  parts.armR.position.x = -0.33;
-  g.add(parts.armL, parts.armR);
-
-  // gun (in right hand, pointing +Z)
-  parts.gun = new THREE.Group();
-  const gunBody = cast(new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.14, 0.52), darkMat));
-  parts.gun.add(gunBody);
-  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.3, 8), armorMat);
-  barrel.rotation.x = Math.PI / 2;
-  barrel.position.z = 0.4;
-  parts.gun.add(barrel);
-  const cell = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.09, 0.14), accentMat);
-  cell.position.set(0, -0.1, 0.05);
-  parts.gun.add(cell);
-  const gunScope = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.05, 0.14), darkMat);
-  gunScope.position.set(0, 0.1, -0.05);
-  parts.gun.add(gunScope);
-  parts.gun.position.set(-0.32, 1.12, 0.32);
-  g.add(parts.gun);
-
-  // jetpack: body + twin fuel cells + fins + nozzles
-  parts.pack = new THREE.Group();
-  const packBody = cast(new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.5, 0.2), darkMat));
-  parts.pack.add(packBody);
-  for (const s of [-1, 1]) {
-    const tank = cast(new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.24, 3, 8), accentMat));
-    tank.position.set(s * 0.12, 0.02, -0.13);
-    parts.pack.add(tank);
-    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.24, 0.14), armorMat);
-    fin.position.set(s * 0.2, 0.06, -0.1);
-    parts.pack.add(fin);
-    const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.08, 0.16, 8), darkMat);
-    nozzle.position.set(s * 0.12, -0.32, -0.05);
-    parts.pack.add(nozzle);
-  }
-  parts.pack.position.set(0, 1.18, -0.28);
-  g.add(parts.pack);
-
-  // flame cones (outer colour + white-hot core), visible only when thrusting
-  parts.flames = [];
-  for (const s of [-1, 1]) {
-    const f = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.6, 8, 1, true), flameMat);
-    f.position.set(s * 0.12, -0.66, -0.05);
+  const flameMat = new THREE.MeshBasicMaterial({ color: T.flame, transparent: true, opacity: 0.85,
+    blending: THREE.AdditiveBlending, depthWrite: false });
+  const flames = [-1, 1].map((s) => {
+    const f = new THREE.Mesh(flameGeo, flameMat);
+    f.position.set(s * 0.12, 0.6, -0.3);
     f.rotation.x = Math.PI;
     f.visible = false;
-    parts.pack.add(f);
-    parts.flames.push(f);
-    const core = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.4, 6, 1, true), flameCoreMat);
-    core.position.set(s * 0.12, -0.56, -0.05);
-    core.rotation.x = Math.PI;
-    core.visible = false;
-    parts.pack.add(core);
-    parts.flames.push(core);
-  }
-
-  return { group: g, parts };
+    group.add(f);
+    return f;
+  });
+  return { group, char, flames, mark };
 }
 
 const _ray = new THREE.Raycaster();
@@ -190,10 +83,12 @@ export class Bot {
     this.pushIdx = 0;
     this.deadT = 0;
 
-    const built = buildBotMesh(teamKey);
+    const built = buildBot(teamKey, name);
     this.group = built.group;
-    this.parts = built.parts;
-    this.ragdoll = null;
+    this.char = built.char;
+    this.flames = built.flames;
+    this.mark = built.mark;
+    this.anim = 'Idle';
     ctx.scene.add(this.group);
     this.group.position.copy(this.pos);
   }
@@ -221,77 +116,38 @@ export class Bot {
     this.alive = false;
     this.deadT = 0;
     this.ctx.fx.killEffect(this.chestPos.clone());
-    this._makeRagdoll(fromPlayer, kickDir);
+    this._startDeath();
     this.ctx.game.onBotDeath(this, fromPlayer);
   }
 
-  _makeRagdoll(fromPlayer, kickDir) {
-    let dir;
-    if (kickDir) dir = _v1.copy(kickDir);
-    else if (fromPlayer) dir = _v1.copy(this.ctx.player.pos).sub(this.pos).normalize();
-    else dir = _v1.set(1, 0, 0);
-    const kick = V3(dir.x * 4.5 + (Math.random() - 0.5) * 2, 3.5 + Math.random() * 2, dir.z * 4.5 + (Math.random() - 0.5) * 2);
-    this.ragdoll = [];
-    const grab = (obj, velScale = 1, isLimb = true) => {
-      const wp = new THREE.Vector3();
-      obj.getWorldPosition(wp);
-      const wq = new THREE.Quaternion();
-      obj.getWorldQuaternion(wq);
-      const ws = new THREE.Vector3();
-      obj.getWorldScale(ws);
-      this.ctx.scene.attach(obj);
-      this.ragdoll.push({
-        obj,
-        vel: V3(kick.x * velScale + (Math.random() - 0.5) * 3, kick.y * velScale + Math.random() * 2, kick.z * velScale + (Math.random() - 0.5) * 3),
-        angVel: V3((Math.random() - 0.5) * 9, (Math.random() - 0.5) * 9, (Math.random() - 0.5) * 9),
-        radius: isLimb ? 0.22 : 0.3,
-        bounced: false,
-      });
-    };
-    grab(this.parts.head, 1.2);
-    grab(this.parts.torso, 1, false);
-    grab(this.parts.armL, 1.4);
-    grab(this.parts.armR, 1.4);
-    grab(this.parts.legL, 0.9);
-    grab(this.parts.legR, 0.9);
-    grab(this.parts.gun, 1.6);
-    grab(this.parts.pack, 0.8);
-    this.ctx.scene.remove(this.group);
+  _play(name) {
+    const c = this.char;
+    if (!c || this.anim === name || !c.actions[name]) return;
+    c.actions[this.anim]?.fadeOut(0.15);
+    c.actions[name].reset().fadeIn(0.15).play();
+    this.anim = name;
   }
 
-  _updateRagdoll(dt) {
+  _startDeath() {
+    this.mark.visible = false;
+    for (const f of this.flames) f.visible = false;
+    const a = this.char?.actions.Death;
+    if (a) { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; }
+    this._play('Death');
+  }
+
+  _updateDeath(dt) {
     this.deadT += dt;
-    let allStill = true;
-    for (const r of this.ragdoll) {
-      r.vel.y -= CONFIG.GRAVITY * dt * 0.9;
-      r.obj.position.addScaledVector(r.vel, dt);
-      r.obj.rotation.x += r.angVel.x * dt;
-      r.obj.rotation.y += r.angVel.y * dt;
-      r.obj.rotation.z += r.angVel.z * dt;
-      const ground = this.ctx.world.groundTop(r.obj.position.x, r.obj.position.z, r.obj.position.y + 0.5);
-      const floor = ground === -Infinity ? CONFIG.CANYON_KILL_Y - 20 : ground + r.radius;
-      if (r.obj.position.y < floor) {
-        r.obj.position.y = floor;
-        if (r.vel.y < -2.5 && !r.bounced) {
-          r.bounced = true;
-          const d = this.pos.distanceTo(this.ctx.player.pos);
-          this.ctx.audio.bodyFall(Math.max(0.15, 1 - d / 30));
-        }
-        r.vel.y *= -0.32;
-        r.vel.x *= 0.6; r.vel.z *= 0.6;
-        r.angVel.multiplyScalar(0.5);
-      }
-      if (r.vel.lengthSq() > 0.05) allStill = false;
+    this.char?.mixer.update(dt);
+    // drop to the floor if killed mid-air
+    const g = this.ctx.world.groundTop(this.pos.x, this.pos.z, this.pos.y + 0.5);
+    if (g === -Infinity || this.pos.y > g) {
+      this.vel.y -= CONFIG.GRAVITY * dt;
+      this.pos.y += this.vel.y * dt;
+      if (g !== -Infinity && this.pos.y < g) this.pos.y = g;
+      this.group.position.copy(this.pos);
     }
-    // fade out near the end
-    if (this.deadT > 6) {
-      const k = Math.max(0, 1 - (this.deadT - 6) / 1.2);
-      for (const r of this.ragdoll) r.obj.scale.setScalar(Math.max(0.001, k));
-      if (k <= 0) this.ctx.game.removeBot(this);
-    } else if (allStill && this.deadT > 2) {
-      // keep bodies readable for a while (esports footage vibe), remove after 7.2s total
-      if (this.deadT > 7.2) this.ctx.game.removeBot(this);
-    }
+    if (this.deadT > 5) this.ctx.game.removeBot(this);
   }
 
   _canSee(targetPos) {
@@ -337,8 +193,7 @@ export class Bot {
     if (this.burstLeft === 0) this.nextFireT = 1.2 + Math.random() * 1.0;
 
     const muzzleWorld = new THREE.Vector3();
-    this.parts.gun.getWorldPosition(muzzleWorld);
-    muzzleWorld.addScaledVector(new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw)), 0.55);
+    muzzleWorld.set(this.pos.x + Math.sin(this.yaw) * 0.75, this.pos.y + 1.1, this.pos.z + Math.cos(this.yaw) * 0.75);
 
     const dist = muzzleWorld.distanceTo(targetPos);
     const err = (0.016 + dist * 0.00075) * (isPlayerTarget ? 1 : 0.85);
@@ -403,38 +258,22 @@ export class Bot {
   _animate(dt, moving) {
     this.group.position.copy(this.pos);
     this.group.rotation.y = this.yaw;
-    this.walkPhase += dt * (moving ? 9 : 2);
-    const sw = moving ? Math.sin(this.walkPhase) * 0.55 : Math.sin(this.walkPhase) * 0.04;
-    this.parts.legL.rotation.x = sw;
-    this.parts.legR.rotation.x = -sw;
-    this.parts.armL.rotation.x = -sw * 0.5;
-    if (this.target) {
-      const dy = this.target.pos.y + 1.2 - (this.pos.y + 1.15);
-      const dxz = Math.hypot(this.target.pos.x - this.pos.x, this.target.pos.z - this.pos.z);
-      this.aimPitch = Math.atan2(dy, dxz);
-      this.parts.armR.rotation.x = -Math.PI / 2 - this.aimPitch * 0.8;
-      this.parts.gun.rotation.x = -this.aimPitch;
-    } else {
-      this.parts.armR.rotation.x = -0.35;
-      this.parts.gun.rotation.x = 0;
-    }
-    // flames
-    for (const f of this.parts.flames) {
+    this._play(moving ? (this.target ? 'Run_Shoot' : 'Run_Gun') : (this.target ? 'Idle_Shoot' : 'Idle'));
+    this.char?.mixer.update(dt);
+    this.mark.rotation.y += dt * 2;
+    for (const f of this.flames) {
       f.visible = this.thrusting;
       if (this.thrusting) f.scale.y = 0.8 + Math.random() * 0.6;
     }
     if (this.thrusting && Math.random() < 0.85) {
-      const wp = new THREE.Vector3();
-      this.parts.pack.getWorldPosition(wp);
-      wp.y -= 0.45;
-      this.ctx.fx.jetFlame(wp, V3(0, -1, 0), this.T.flame, 1.1);
+      this.ctx.fx.jetFlame(V3(this.pos.x, this.pos.y + 0.5, this.pos.z), V3(0, -1, 0), this.T.flame, 1.1);
     }
     this.thrusting = false;
   }
 
   update(dt) {
     if (!this.alive) {
-      if (this.ragdoll) this._updateRagdoll(dt);
+      this._updateDeath(dt);
       return;
     }
     this.losT -= dt;

@@ -2,6 +2,7 @@
 import { CONFIG } from './config.js';
 import { MISSIONS } from './missions.js';
 import { addReward, renderProfile } from './lobby.js';
+import { WEAPONS } from './weapons.js';
 
 export class Hud {
   constructor(ctx, dom, settings) {
@@ -28,16 +29,22 @@ export class Hud {
         <div id="feed"></div>
       </div>
       <div class="h-bc">
-        <div class="wname">PLASMA RIFLE <em>AR-7</em></div>
-        <div class="ammo"><b id="hAmmo">24</b><span>/ ${CONFIG.MAG_SIZE}</span><u id="hGren">GRN ×3</u></div>
+        <div class="wbar">${WEAPONS.map((w, i) => `<button data-tb="w${i}" data-w="${i}"><img src="${import.meta.env.BASE_URL}previews/${w.file}.png" alt="${w.name}" /><s>${i + 1}</s></button>`).join('')}</div>
+        <div class="wname" id="hWname"></div>
+        <div class="ammo"><b id="hAmmo">24</b><span id="hMag"></span><u id="hGren">GRN ×3</u></div>
         <div class="rld" id="hRld"><i></i><span>RELOADING</span></div>
       </div>
       <div id="hitm"><i></i><i></i><i></i><i></i></div>`;
     document.body.appendChild(el);
+    const scope = document.createElement('div');
+    scope.id = 'scope';
+    document.body.appendChild(scope);
     const $ = (id) => el.querySelector('#' + id);
     this.e = { hud: el, hp: $('hpFill'), hpT: $('hpTxt'), fuel: $('fuelFill'), en: $('hEn'), time: $('hTime'),
       kills: $('hKills'), feed: $('feed'), ammo: $('hAmmo'), gren: $('hGren'), rld: $('hRld'), hitm: $('hitm'), mm: $('mm'), mTrack: $('mTrack') };
     this.mmc = this.e.mm.getContext('2d');
+    this.slots = [...el.querySelectorAll('.wbar button')];
+    for (const b of this.slots) b.addEventListener('click', () => ctx.player.switchWeapon(+b.dataset.w));
 
     // hit marker follows the crosshair's hit/kill flash
     new MutationObserver(() => {
@@ -119,10 +126,13 @@ export class Hud {
     e.hpT.textContent = Math.ceil(Math.max(0, player.hp));
     e.fuel.style.width = Math.max(0, player.fuel / CONFIG.JET_MAX_FUEL) * 100 + '%';
     e.ammo.textContent = player.ammo;
-    e.ammo.classList.toggle('low', player.ammo <= 6);
+    e.ammo.classList.toggle('low', player.ammo <= player.weapon.mag * 0.25);
+    e.hud.querySelector('#hWname').textContent = player.weapon.name;
+    e.hud.querySelector('#hMag').textContent = '/ ' + player.weapon.mag;
+    this.slots.forEach((b, i) => b.classList.toggle('on', i === player.wi));
     e.gren.textContent = 'GRN ×' + player.grenades;
     e.rld.classList.toggle('on', player.reloadT >= 0);
-    if (player.reloadT >= 0) e.rld.firstElementChild.style.width = Math.min(100, player.reloadT / CONFIG.RELOAD_TIME * 100) + '%';
+    if (player.reloadT >= 0) e.rld.firstElementChild.style.width = Math.min(100, player.reloadT / player.weapon.reload * 100) + '%';
 
     if ((this.frame++ & 1) === 0) this.minimap(game, player);
     if ((this.frame & 15) === 0) this.missionTrack();

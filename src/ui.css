@@ -158,3 +158,23 @@ button { cursor: pointer; border: 0; color: inherit; background: none; -webkit-t
   .pill { gap: 8px; padding: 5px 10px; font-size: 11px; }
   .obj { display: none; }
 }
+
+/* weapons */
+.wbar { display: flex; gap: 6px; justify-content: center; margin-bottom: 6px; pointer-events: auto; }
+.wbar button { position: relative; overflow: hidden; width: 62px; height: 42px; padding: 2px; background: rgba(210,218,222,.78); border: 2px solid rgba(255,255,255,.3); border-radius: 6px; cursor: pointer; }
+.wbar button.on { border-color: #ff6a1a; background: #ffd2b0; box-shadow: 0 0 10px #ff6a1a; }
+.wbar img { width: 100%; height: 100%; object-fit: cover; transform: scale(1.35); }
+.wbar s { position: absolute; left: 3px; top: 1px; font: 700 10px system-ui; color: #101416; text-decoration: none; }
+@media (max-width: 760px), (max-height: 460px) { .wbar { gap: 3px; } .wbar button { width: 42px; height: 32px; } .wbar s { display: none; } }
+#scope { display: none; position: fixed; inset: 0; pointer-events: none; z-index: 3;
+  background: linear-gradient(#000,#000) 50% 50%/2px 100% no-repeat, linear-gradient(#000,#000) 50% 50%/100% 2px no-repeat,
+  radial-gradient(circle at 50% 50%, transparent 0 36vmin, #000 36.6vmin); }
+body.scoped #scope { display: block; }
+body.scoped #crosshair { opacity: 0 !important; }
+.lo-card { width: min(640px, 94vw) !important; max-height: 92vh; overflow-y: auto; }
+.lo-hint { font-size: 13px; opacity: .7; margin-bottom: 10px; }
+.lo-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+.lo-item { display: flex; flex-direction: column; align-items: center; padding: 6px; background: rgba(255,255,255,.05); border: 2px solid rgba(255,255,255,.14); border-radius: 8px; color: #eef4f6; font: 700 12px system-ui; cursor: pointer; }
+.lo-item.on { border-color: #ff6a1a; background: rgba(255,106,26,.18); }
+.lo-item img { width: 100%; height: 74px; object-fit: contain; }
+.lo-item small { opacity: .65; font-weight: 500; font-size: 10px; margin-top: 2px; }

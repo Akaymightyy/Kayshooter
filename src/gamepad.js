@@ -35,6 +35,8 @@ export function initGamepad(player, game) {
     if (btn(0)) prev._sp = true;
     if (edge(2)) player.onKey('KeyR', true);        // X reload
     if (edge(3)) player.onKey('KeyG', true);        // Y grenade
+    if (edge(4)) player.switchWeapon(player.wi + 1); // LB next gun
+    const lt = btn(6); if (lt !== !!prev._lt) { player.ads = lt; prev._lt = lt; } // LT aim
     if (edge(9)) window.dispatchEvent(new Event('ks-pause')); // Start
   }
 

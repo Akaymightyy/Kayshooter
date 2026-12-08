@@ -1,4 +1,6 @@
 // Lobby: profile/rewards (saved on the phone), mode cards, nav buttons, toasts.
+import { openLoadout } from './weapons.js';
+
 const KEY = 'ks_profile_v1';
 const DEFAULTS = { credits: 1200, gold: 25, xp: 0 };
 
@@ -62,6 +64,7 @@ export function initLobby(settings, missions) {
     else if (b.dataset.nav === 'missions' && missions) {
       import('./missions.js').then((mod) => mod.openMissionsPanel(missions));
     }
+    else if (b.dataset.nav === 'loadout') openLoadout();
     else toast(b.textContent.trim() + ' — coming soon');
   });
 }

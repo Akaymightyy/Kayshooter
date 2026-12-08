@@ -176,6 +176,8 @@ export class BoltSystem {
       b.life = 0;
       b.maxLife = life;
       b.trail = trail || 0;
+      b.dmg = b.headDmg = undefined;
+      b.rocket = false;
       return b;
     }
     return null;
@@ -218,7 +220,8 @@ export class BoltSystem {
         const d = this.dummy;
         d.position.set(p0.x, p0.y, p0.z);
         d.lookAt(p0.x + b.dir.x, p0.y + b.dir.y, p0.z + b.dir.z);
-        d.scale.set(1, 1, b.team === 'player' ? 1.35 : 1.1);
+        if (b.rocket) d.scale.set(3, 3, 0.9);
+        else d.scale.set(0.45, 0.45, b.team === 'player' ? 1.35 : 1.1);
         d.updateMatrix();
         mesh.setMatrixAt(idx, d.matrix);
         mesh.count++;
