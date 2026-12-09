@@ -120,20 +120,20 @@ export class Bot {
     ];
   }
 
-  takeDamage(dmg, hitPos, fromPlayer, head, kickDir) {
+  takeDamage(dmg, hitPos, fromPlayer, head, kickDir, killer) {
     if (!this.alive) return;
     this.hp -= dmg;
     this.ctx.fx.impact(hitPos, V3(0, 0.4, 0.9).normalize(), this.T.accent);
-    if (this.hp <= 0) this.die(fromPlayer, kickDir);
+    if (this.hp <= 0) this.die(fromPlayer, kickDir, killer);
   }
 
-  die(fromPlayer, kickDir) {
+  die(fromPlayer, kickDir, killer) {
     if (!this.alive) return;
     this.alive = false;
     this.deadT = 0;
     this.ctx.fx.killEffect(this.chestPos.clone());
     this._startDeath();
-    this.ctx.game.onBotDeath(this, fromPlayer);
+    this.ctx.game.onBotDeath(this, fromPlayer, false, killer);
   }
 
   _play(name) {
@@ -182,10 +182,16 @@ export class Bot {
   _pickTarget() {
     const game = this.ctx.game;
     const cands = [];
+    const ffa = game.mode === 'ffa';
+    if (this.passive) return null;
     if (this.team === 'enemy') {
       const pl = this.ctx.player;
-      if (pl.alive) cands.push({ pos: pl.eyePos().clone(), obj: pl, isPlayer: true });
-      for (const b of game.bots) if (b.alive && b.team === 'ally') cands.push({ pos: b.chestPos.clone(), obj: b, isPlayer: false });
+      if (pl.alive && game.state === 'live') cands.push({ pos: pl.eyePos().clone(), obj: pl, isPlayer: true });
+      if (ffa) {
+        for (const b of game.bots) if (b.alive && b !== this) cands.push({ pos: b.chestPos.clone(), obj: b, isPlayer: false });
+      } else {
+        for (const b of game.bots) if (b.alive && b.team === 'ally') cands.push({ pos: b.chestPos.clone(), obj: b, isPlayer: false });
+      }
     } else {
       for (const b of game.bots) if (b.alive && b.team === 'enemy') cands.push({ pos: b.chestPos.clone(), obj: b, isPlayer: false });
     }
@@ -220,7 +226,8 @@ export class Bot {
     dir.z += (Math.random() - 0.5) * err * 2;
     dir.normalize();
 
-    this.ctx.fx.boltSystem.spawn(muzzleWorld, dir, this.T.boltTeam, 120, 1.6, 0);
+    const bolt = this.ctx.fx.boltSystem.spawn(muzzleWorld, dir, this.T.boltTeam, 120, 1.6, 0);
+    if (bolt) bolt.shooter = this;
     this.ctx.fx.muzzle(muzzleWorld, dir, this.T.boltColor);
     const { pan, vol } = this.ctx.game.spatial(muzzleWorld);
     this.ctx.audio.gun(this.gunId, { pan, vol, far: true });

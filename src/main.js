@@ -3,7 +3,7 @@ import { initTouch } from './touch.js';
 import { initGamepad } from './gamepad.js';
 import { Hud } from './hud.js';
 import { initSettings } from './settings.js';
-import { initLobby } from './lobby.js';
+import { initLobby, onModeSelect, renderProfile } from './lobby.js';
 import { Missions } from './missions.js';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -34,8 +34,10 @@ const dom = {
 };
 
 // ---------------- renderer / composer ----------------
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+const isTouch = matchMedia('(pointer: coarse)').matches;
+const renderer = new THREE.WebGLRenderer({ antialias: !isTouch, powerPreference: 'high-performance' });
+// cap framebuffer size per device class: weak mobile GPUs blow up on huge targets (black-screen guard)
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, isTouch ? 1.5 : 1.75));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap; // crisp, hard-edged noon shadows
@@ -49,7 +51,8 @@ camera.rotation.order = 'YXZ';
 scene.add(camera);
 
 const rt = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, {
-  samples: 4,
+  // MSAA on the HDR target is unsupported/too heavy on many mobile GPUs — fall back to 0 samples there
+  samples: isTouch ? 0 : 4,
   type: THREE.HalfFloatType,
 });
 const composer = new EffectComposer(renderer, rt);
@@ -103,6 +106,28 @@ preload()
   .catch((e) => console.warn('model load failed', e))
   .finally(() => { assetsReady = true; dom.startBtn.textContent = 'PLAY'; });
 
+/** Cinematic orbit used by the lobby backdrop (demo + regular lobby). */
+function orbitCamera(dt) {
+  demoAngle += dt * 0.12;
+  const r = 46;
+  const cx = Math.cos(demoAngle) * r;
+  const cz = Math.sin(demoAngle) * r;
+  const cy = 16 + Math.sin(demoAngle * 0.7) * 5;
+  camera.position.set(cx, cy, cz);
+  camera.lookAt(-4, 3, -2);
+}
+
+/** Lobby state without a page reload: clears combat, shows menu, orbits the map. */
+function enterLobby() {
+  game.enterLobby();
+  dom.menuOverlay.classList.remove('hidden');
+  dom.endOverlay.classList.add('hidden');
+  document.getElementById('pauseModal')?.classList.remove('open');
+  hud?.e?.hud.classList.add('off');
+  renderProfile();
+}
+window.addEventListener('ks-exit', enterLobby);
+
 function startGame() {
   if (!assetsReady) return;
   audio.init();
@@ -119,11 +144,12 @@ function startGame() {
   } else {
     try { renderer.domElement.requestPointerLock(); } catch (e) { /* ignore */ }
   }
-  if (game.state === 'menu' || game.state === 'end') game.startRound();
+  if (game.state === 'menu' || game.state === 'end') game.startRound(getSelectedMode());
 }
 
 dom.startBtn.addEventListener('click', startGame);
 dom.againBtn.addEventListener('click', startGame);
+document.getElementById('lobbyBtn').addEventListener('click', enterLobby);
 
 document.addEventListener('pointerlockchange', () => {
   if (demoMode || touchMode) return;
@@ -138,14 +164,18 @@ document.addEventListener('pointerlockchange', () => {
   }
 });
 
+// selected mode comes from the lobby cards (see lobby.js)
+let getSelectedMode = () => 'tdm';
+onModeSelect((m) => { getSelectedMode = () => m; });
+
 // ---------------- input ----------------
 window.addEventListener('keydown', (e) => {
   if (e.code === 'Space') e.preventDefault();
-  if (game.paused || demoMode) return;
+  if (game.paused || demoMode || game.state !== 'live') return;
   player.onKey(e.code, true);
 });
 window.addEventListener('keyup', (e) => {
-  if (demoMode) return;
+  if (demoMode || game.state !== 'live') return;
   player.onKey(e.code, false);
 });
 window.addEventListener('mousedown', (e) => {
@@ -177,44 +207,52 @@ window.addEventListener('resize', () => {
 
 // ---------------- demo (cinematic orbit for screenshots) ----------------
 let demoAngle = 0;
-function updateDemoCamera(dt) {
-  demoAngle += dt * 0.12;
-  const r = 46;
-  const cx = Math.cos(demoAngle) * r;
-  const cz = Math.sin(demoAngle) * r;
-  const cy = 16 + Math.sin(demoAngle * 0.7) * 5;
-  camera.position.set(cx, cy, cz);
-  camera.lookAt(-4, 3, -2);
-}
 
 // ---------------- main loop ----------------
 const clock = new THREE.Clock();
 let demoStarted = false;
+let frameFails = 0;
 
 function loop() {
   requestAnimationFrame(loop);
-  let dt = Math.min(clock.getDelta(), 0.033);
+  try {
+    let dt = Math.min(clock.getDelta(), 0.033);
 
-  gamepad.update(dt);
+    gamepad.update(dt);
 
-  if (demoMode) {
-    if (!demoStarted && clock.elapsedTime > 0.8) {
-      demoStarted = true;
-      game.startRound();
-      dom.menuOverlay.classList.add('hidden');
-      dom.crosshair.classList.remove('on');
+    if (demoMode) {
+      if (!demoStarted && clock.elapsedTime > 0.8) {
+        demoStarted = true;
+        game.startRound();
+        dom.menuOverlay.classList.add('hidden');
+        dom.crosshair.classList.remove('on');
+      }
+      orbitCamera(dt);
+      game.update(dt);
+    } else {
+      // lobby backdrop: slow orbit over the animated spaceport
+      if (game.state === 'menu') orbitCamera(dt);
+      game.update(dt);
+      if (hud) hud.update(dt);
     }
-    updateDemoCamera(dt);
-    game.update(dt);
-  } else {
-    game.update(dt);
-    if (hud) hud.update(dt);
-  }
 
-  updateDecor(dt);
-  composer.render();
+    updateDecor(dt);
+    composer.render();
+    frameFails = 0;
+  } catch (err) {
+    // a bad frame must never kill the render loop permanently (HUD kept ticking, world froze — old bug)
+    if (++frameFails === 1) console.error('frame error:', err);
+    if (frameFails > 120) throw err; // ~2s of consecutive failures: surface it for real
+  }
 }
 loop();
+
+// GPU context loss (mobile crash recovery): reload cleanly instead of a frozen black screen
+renderer.domElement.addEventListener('webglcontextlost', (e) => {
+  e.preventDefault();
+  console.warn('WebGL context lost — recovering');
+  setTimeout(() => location.reload(), 900);
+});
 
 // debug handle
 window.__game = game;

@@ -21,8 +21,12 @@ export class Hud {
         <div class="m-track" id="mTrack"></div>
       </div>
       <div class="h-tc">
-        <div class="pill"><span>HOSTILES <b id="hEn">5</b></span><span class="tm" id="hTime">0:00</span><span>KILLS <b id="hKills">0</b></span></div>
-        <div class="obj">OBJECTIVE · ELIMINATE THE GREY-ORANGE SQUAD</div>
+        <div class="pill"><span id="hEnWrap">HOSTILES <b id="hEn">5</b></span><span class="tm" id="hTime">0:00</span><span>KILLS <b id="hKills">0</b></span></div>
+        <div class="obj" id="hObj">OBJECTIVE · ELIMINATE THE GREY-ORANGE SQUAD</div>
+        <div class="dombar" id="domBar" hidden>
+          <span class="dz" id="dzA">A</span><span class="dz" id="dzB">B</span><span class="dz" id="dzC">C</span>
+          <b class="ds you" id="dsYou">0</b><i>—</i><b class="ds foe" id="dsFoe">0</b>
+        </div>
       </div>
       <div class="h-tr">
         <button class="hud-btn" id="hPause" data-tb="pause">II</button>
@@ -40,8 +44,9 @@ export class Hud {
     scope.id = 'scope';
     document.body.appendChild(scope);
     const $ = (id) => el.querySelector('#' + id);
-    this.e = { hud: el, hp: $('hpFill'), hpT: $('hpTxt'), fuel: $('fuelFill'), en: $('hEn'), time: $('hTime'),
-      kills: $('hKills'), feed: $('feed'), ammo: $('hAmmo'), gren: $('hGren'), rld: $('hRld'), hitm: $('hitm'), mm: $('mm'), mTrack: $('mTrack') };
+    this.e = { hud: el, hp: $('hpFill'), hpT: $('hpTxt'), fuel: $('fuelFill'), en: $('hEn'), enWrap: $('hEnWrap'), time: $('hTime'),
+      kills: $('hKills'), feed: $('feed'), ammo: $('hAmmo'), gren: $('hGren'), rld: $('hRld'), hitm: $('hitm'), mm: $('mm'), mTrack: $('mTrack'),
+      obj: $('hObj'), domBar: $('domBar'), dz: { A: $('dzA'), B: $('dzB'), C: $('dzC') }, dsYou: $('dsYou'), dsFoe: $('dsFoe') };
     this.mmc = this.e.mm.getContext('2d');
     this.slots = [...el.querySelectorAll('.wbar button')];
     for (const b of this.slots) b.addEventListener('click', () => ctx.player.switchWeapon(+b.dataset.w));
@@ -77,7 +82,30 @@ export class Hud {
     window.addEventListener('ks-pause', openPause);
     pm.querySelector('#pResume').addEventListener('click', resume);
     pm.querySelector('#pSet').addEventListener('click', () => settings.open());
-    pm.querySelector('#pExit').addEventListener('click', () => location.reload());
+    pm.querySelector('#pExit').addEventListener('click', () => { pm.classList.remove('open'); window.dispatchEvent(new Event('ks-exit')); });
+  }
+
+  /** Per-mode HUD text + widgets (called once when a round goes live). */
+  _paintMode() {
+    const game = this.ctx.game;
+    const e = this.e;
+    if (game.mode === 'ffa') {
+      e.enWrap.innerHTML = 'OPERATORS <b>8</b>';
+      e.obj.textContent = 'FIRST TO 15 · YOU 0 · RIVAL 0';
+      e.domBar.hidden = true;
+    } else if (game.mode === 'dom') {
+      e.enWrap.innerHTML = 'HOSTILES <b>6</b>';
+      e.obj.textContent = 'HOLD ZONES A · B · C — FIRST TO 150';
+      e.domBar.hidden = false;
+    } else if (game.mode === 'train') {
+      e.enWrap.innerHTML = 'TARGETS <b>6</b>';
+      e.obj.textContent = 'TRAINING RANGE · TARGETS RESPAWN · NO LOSE STATE';
+      e.domBar.hidden = true;
+    } else {
+      e.enWrap.innerHTML = 'HOSTILES <b>6</b>';
+      e.obj.textContent = 'OBJECTIVE · ELIMINATE THE GREY-ORANGE SQUAD';
+      e.domBar.hidden = true;
+    }
   }
 
   feed(text, cls) {
@@ -93,10 +121,10 @@ export class Hud {
     const live = game.state === 'live';
     this.e.hud.classList.toggle('off', !live);
 
-    if (live && this.prevState !== 'live') { this.kills = 0; this.seen.clear(); this.e.feed.innerHTML = ''; }
+    if (live && this.prevState !== 'live') { this.kills = 0; this.seen.clear(); this.e.feed.innerHTML = ''; this._paintMode(); }
     if (!live && this.prevState === 'live') {
       const won = !this.dom.endOverlay.classList.contains('lost');
-      const r = addReward(won); renderProfile();
+      const r = addReward(won, this.kills); renderProfile();
       const el = document.getElementById('endReward');
       if (el) el.textContent = `+${r.credits} CREDITS  ·  +${r.xp} XP`;
     }
@@ -106,7 +134,7 @@ export class Hud {
     // kill feed from bot deaths
     let en = 0;
     for (const b of game.bots) {
-      if (b.team === 'enemy' && b.alive) en++;
+      if (b.alive && b.team === 'enemy') en++;
       const was = this.seen.get(b);
       if (was === undefined) this.seen.set(b, b.alive);
       else if (was && !b.alive) {
@@ -119,6 +147,18 @@ export class Hud {
     e.en.textContent = en; e.kills.textContent = this.kills;
     const t = Math.floor(game.roundT);
     e.time.textContent = Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0');
+
+    // mode scoring
+    if (game.mode === 'ffa') {
+      const top = Math.max(0, ...game.bots.filter((b) => b.alive).map((b) => b.kills || 0));
+      e.obj.textContent = `FIRST TO 15 · YOU ${this.kills} · RIVAL ${top}`;
+    }
+    if (game.mode === 'dom') {
+      e.dsYou.textContent = game.domScore.you;
+      e.dsFoe.textContent = game.domScore.foe;
+      const cls = (o) => o === 1 ? 'on you' : o === -1 ? 'on foe' : '';
+      for (const z of game.zones) e.dz[z.id].className = 'dz ' + cls(z.owner);
+    }
 
     const hp = Math.max(0, player.hp) / CONFIG.PLAYER_HP;
     e.hp.style.width = (hp * 100) + '%';

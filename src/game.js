@@ -5,6 +5,13 @@ import { segBox, segSphere } from './effects.js';
 
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 
+export const MODE_INFO = {
+  tdm:   { obj: 'ELIMINATE THE GREY-ORANGE SQUAD' },
+  ffa:   { obj: 'FREE FOR ALL · FIRST TO 15 KILLS' },
+  dom:   { obj: 'DOMINATION · HOLD ZONES TO 150' },
+  train: { obj: 'TRAINING RANGE · TARGETS RESPAWN' },
+};
+
 export class Game {
   constructor(ctx) {
     this.ctx = ctx; // { scene, camera, world, fx, audio, player, dom, renderer }
@@ -12,7 +19,11 @@ export class Game {
     this.paused = false;
     this.time = 0;
     this.roundT = 0;
+    this.mode = 'tdm';
     this.demoMode = new URLSearchParams(location.search).has('demo');
+    this.zones = [];
+    this.respawnQueue = [];
+    this.domScore = { you: 0, foe: 0 };
 
     this.bots = [];
     this.pendingBooms = [];
@@ -27,18 +38,22 @@ export class Game {
   }
 
   // ================= round flow =================
-  startRound() {
+  startRound(mode = 'tdm') {
     const { world, player } = this.ctx;
+    this.mode = mode;
     this.state = 'live';
     this.roundT = 0;
     this.time = 0;
     this.pendingBooms = [];
     this.roundKills = 0;
+    this.domScore = { you: 0, foe: 0 };
+    this.respawnQueue = [];
     if (this.ctx.missions) this.ctx.missions.resetRound();
 
-    // clear old bots
+    // clear old bots + any domination dressing
     for (const b of this.bots) this.removeBot(b, true);
     this.bots = [];
+    this._clearZones();
 
     // reset world dynamics
     world.resetDynamic();
@@ -46,7 +61,10 @@ export class Game {
     // player (facing the hangar across the deck; clear of the hover crate at -8,14)
     player.reset(-8, 18.5, 0.34);
 
-    // ---- enemies (grey-orange) ----
+    if (mode === 'ffa') { this._spawnFFA(); }
+    else if (mode === 'train') { this._spawnTraining(); }
+    else {
+      // ---- enemies (grey-orange) ----
     const mk = (team, x, y, z, name, pts) => {
       const b = new Bot(this.ctx, team, x, y, z, name);
       b.patrolPts = pts;
@@ -66,14 +84,162 @@ export class Game {
     this.pusher2 = mk('enemy', 41, 5, -14, 'E-5', []);
     this.pushersStarted = false;
 
-    // ---- allies (purple) ----
-    mk('ally', -14, 0, 10, 'A-1', [V3(-14, 0, 10), V3(-24, 0, -6), V3(-25, 0, -22)]);
-    mk('ally', -18, 0, 16, 'A-2', [V3(-18, 0, 16), V3(-30, 0, 2), V3(-36, 0.5, 4)]);
+      // ---- allies (purple) ----
+      mk('ally', -14, 0, 10, 'A-1', [V3(-14, 0, 10), V3(-24, 0, -6), V3(-25, 0, -22)]);
+      mk('ally', -18, 0, 16, 'A-2', [V3(-18, 0, 16), V3(-30, 0, 2), V3(-36, 0.5, 4)]);
+
+      if (mode === 'dom') this._setupDom(mk);
+    }
 
     // open hangar door shortly after start (teal glow beat)
     setTimeout(() => { if (this.state === 'live') this.ctx.world.openHangarDoor(); }, 600);
 
     this.ctx.dom.crosshair.classList.add('on');
+  }
+
+  _spawnFFA() {
+    const spots = [
+      [-25, 0, -27], [-34, 0.5, 6], [8, 4.2, 41], [35, 5, -10], [41, 5, -14],
+      [-14, 0, 10], [18, 0, 22], [-38, 0, -12],
+    ];
+    spots.forEach((s, i) => {
+      const b = new Bot(this.ctx, 'enemy', s[0], s[1], s[2], 'F-' + (i + 1));
+      b.kills = 0;
+      b.patrolPts = [V3(s[0], s[1], s[2]), V3(s[0] * 0.4, s[1], s[2] * 0.4)];
+      this.bots.push(b);
+    });
+    this.pusher1 = this.pusher2 = null;
+    this.pushersStarted = true;
+  }
+
+  _spawnTraining() {
+    const spots = [[-25, 0, -27], [-34, 0.5, 6], [8, 4.2, 41], [18, 0, 22], [-38, 0, -12], [28, 5, -10]];
+    spots.forEach((s, i) => {
+      const b = new Bot(this.ctx, 'enemy', s[0], s[1], s[2], 'T-' + (i + 1));
+      b.patrolPts = [V3(s[0], s[1], s[2])];
+      b.passive = true;
+      this.bots.push(b);
+    });
+    this.pusher1 = this.pusher2 = null;
+    this.pushersStarted = true;
+  }
+
+  // ---- domination ----
+  _setupDom(mk) {
+    const defs = [
+      { id: 'A', x: 0, y: 0.15, z: 2 },
+      { id: 'B', x: 38, y: 5.15, z: -12 },
+      { id: 'C', x: -20, y: 0.15, z: -28 },
+    ];
+    const TEAL = 0x35e0d0, ORANGE = 0xff5a2a;
+    for (const d of defs) {
+      const grp = new THREE.Group();
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(5.5, 0.18, 8, 48),
+        new THREE.MeshBasicMaterial({ color: 0x8a949c, transparent: true, opacity: 0.85, toneMapped: false }));
+      ring.rotation.x = -Math.PI / 2;
+      const beam = new THREE.Mesh(
+        new THREE.CylinderGeometry(5.2, 5.2, 9, 32, 1, true),
+        new THREE.MeshBasicMaterial({ color: 0x8a949c, transparent: true, opacity: 0.1, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }));
+      beam.position.y = 4.5;
+      // letter sprite
+      const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+      const g2 = cv.getContext('2d');
+      g2.font = 'bold 92px Rajdhani, sans-serif'; g2.textAlign = 'center'; g2.textBaseline = 'middle';
+      g2.fillStyle = '#eef2f5'; g2.fillText(d.id, 64, 68);
+      const tex = new THREE.CanvasTexture(cv);
+      const letter = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false }));
+      letter.scale.set(2.4, 2.4, 1); letter.position.y = 7.4;
+      grp.add(ring, beam, letter);
+      grp.position.set(d.x, d.y, d.z);
+      this.ctx.scene.add(grp);
+      this.zones.push({ ...d, grp, ring, beam, letter, owner: 0, prog: 0 });
+    }
+    // bots hold the zones: allies A+C, enemies B+C
+    for (const b of this.bots) {
+      const zs = b.team === 'ally' ? ['A', 'C'] : ['B', 'C'];
+      b.patrolPts = zs.map((id) => { const z = this.zones.find((q) => q.id === id); return V3(z.x + (Math.random() * 6 - 3), z.y - 0.15, z.z + (Math.random() * 6 - 3)); });
+    }
+  }
+
+  _clearZones() {
+    for (const z of this.zones) this.ctx.scene.remove(z.grp);
+    this.zones = [];
+  }
+
+  _updateDom(dt) {
+    const col = (o) => o === 1 ? 0x35e0d0 : o === -1 ? 0xff5a2a : 0x8a949c;
+    for (const z of this.zones) {
+      let teal = 0, orange = 0;
+      const p = this.ctx.player;
+      if (p.alive && Math.hypot(p.pos.x - z.x, p.pos.z - z.z) < 5.5 && Math.abs(p.pos.y - z.y) < 5) teal++;
+      for (const b of this.bots) {
+        if (!b.alive) continue;
+        if (Math.hypot(b.pos.x - z.x, b.pos.z - z.z) < 5.5 && Math.abs(b.pos.y - z.y) < 5) {
+          if (b.team === 'ally') teal++; else orange++;
+        }
+      }
+      const dir = teal > orange ? 1 : orange > teal ? -1 : 0;
+      if (dir !== 0) {
+        z.prog = THREE.MathUtils.clamp(z.prog + dir * dt * (0.28 + 0.1 * Math.max(teal, orange)), -1, 1);
+        const o = z.prog >= 1 ? 1 : z.prog <= -1 ? -1 : 0;
+        if (o !== z.owner) {
+          z.owner = o;
+          const c = new THREE.Color(col(o));
+          z.ring.material.color.copy(c);
+          z.beam.material.color.copy(c);
+          z.beam.material.opacity = o === 0 ? 0.1 : 0.16;
+          if (!this.demoMode) this.ctx.audio.killTick();
+        }
+      }
+    }
+    this._domTick = (this._domTick || 0) + dt;
+    if (this._domTick >= 1) {
+      this._domTick -= 1;
+      for (const z of this.zones) {
+        if (z.owner === 1) this.domScore.you += 2;
+        if (z.owner === -1) this.domScore.foe += 2;
+      }
+      if (this.domScore.you >= 150) { this.endRound(true); return; }
+      if (this.domScore.foe >= 150) { this.endRound(false); return; }
+    }
+  }
+
+  _updateFFA() {
+    const TARGET = 15;
+    if ((this.roundKills || 0) >= TARGET) { this.endRound(true); return; }
+    for (const b of this.bots) {
+      if (b.alive && (b.kills || 0) >= TARGET) {
+        this._ffaLostTo = b.name;
+        this.endRound(false); return;
+      }
+    }
+  }
+
+  _updateTraining(dt) {
+    for (let i = this.respawnQueue.length - 1; i >= 0; i--) {
+      const r = this.respawnQueue[i];
+      r.t -= dt;
+      if (r.t <= 0) {
+        this.respawnQueue.splice(i, 1);
+        const b = new Bot(this.ctx, 'enemy', r.x, r.y, r.z, r.name);
+        b.patrolPts = [V3(r.x, r.y, r.z)];
+        b.passive = true;
+        this.bots.push(b);
+      }
+    }
+  }
+
+  /** Return to the lobby without a page reload: clears combat, keeps the world. */
+  enterLobby() {
+    this.state = 'menu';
+    this.paused = false;
+    this._clearZones();
+    this.respawnQueue = [];
+    for (const b of this.bots) this.removeBot(b, true);
+    this.bots = [];
+    this.ctx.dom.crosshair.classList.remove('on');
+    if (document.pointerLockElement) document.exitPointerLock();
   }
 
   endRound(won) {
@@ -85,16 +251,20 @@ export class Game {
     if (document.pointerLockElement) document.exitPointerLock();
     if (won) {
       dom.endOverlay.classList.remove('lost');
-      dom.endBadge.textContent = 'Full squad wipe';
+      dom.endBadge.textContent = this.mode === 'ffa' ? 'Top of the leaderboard' : this.mode === 'dom' ? 'All zones secured' : 'Full squad wipe';
       dom.endTitle.textContent = 'ROUND WON';
-      dom.endSub.textContent = 'Flawless execution, operator';
+      dom.endSub.textContent = this.mode === 'dom' ? `${this.domScore.you} — ${this.domScore.foe}: the spaceport answers to you`
+        : this.mode === 'ffa' ? `${this.roundKills || 0} eliminations · flawless, operator`
+        : 'Flawless execution, operator';
       this.ctx.audio.winSting();
       if (this.ctx.player.alive) this.ctx.player.startInspect();
     } else {
       dom.endOverlay.classList.add('lost');
-      dom.endBadge.textContent = 'You were eliminated';
+      dom.endBadge.textContent = this.mode === 'ffa' ? `${this._ffaLostTo || 'A rival'} took the crown` : this.mode === 'dom' ? 'Zones lost' : 'You were eliminated';
       dom.endTitle.textContent = 'ROUND LOST';
-      dom.endSub.textContent = 'The grey-orange squad holds the rim';
+      dom.endSub.textContent = this.mode === 'dom' ? `${this.domScore.foe} — ${this.domScore.you}: the grey-orange squad holds the rim`
+        : this.mode === 'ffa' ? `${this._ffaLostTo ? 'Better luck next drop' : 'The grey-orange squad holds the rim'}`
+        : 'The grey-orange squad holds the rim';
       this.ctx.audio.loseSting();
     }
     setTimeout(() => dom.endOverlay.classList.remove('hidden'), won ? 900 : 1400);
@@ -103,6 +273,11 @@ export class Game {
   // ================= director =================
   updateDirector(dt) {
     this.roundT += dt;
+
+    // mode-specific scoring & win checks
+    if (this.mode === 'dom') { this._updateDom(dt); if (this.state !== 'live') return; }
+    if (this.mode === 'ffa') { this._updateFFA(); if (this.state !== 'live') return; }
+    if (this.mode === 'train') this._updateTraining(dt);
     const player = this.ctx.player;
 
     // mission zone tracking (hangar bay + sky bridge ends)
@@ -179,7 +354,8 @@ export class Game {
     }
 
     // targets
-    const wantTeams = team === 'enemy' ? ['ally'] : ['enemy'];
+    const ffa = this.mode === 'ffa';
+    const wantTeams = team === 'enemy' ? (ffa ? ['enemy'] : ['ally']) : ['enemy'];
     for (const b of this.bots) {
       if (!b.alive || !wantTeams.includes(b.team)) continue;
       for (const s of b.hitSpheres()) {
@@ -240,7 +416,7 @@ export class Game {
       fx.impact(hit.point, hit.normal, hit.bot.T.accent);
       audio.impactSizzle(pan, vol);
       if (byPlayer) this.flashCrosshair(hit.head ? 'kill' : 'hit');
-      hit.bot.takeDamage(dmg, hit.point, byPlayer, hit.head);
+      hit.bot.takeDamage(dmg, hit.point, byPlayer, hit.head, null, bolt.shooter);
       return;
     }
     if (hit.playerHit) {
@@ -352,11 +528,12 @@ export class Game {
   }
 
   // ================= events =================
-  onBotDeath(bot, byPlayer, silent) {
+  onBotDeath(bot, byPlayer, silent, killer) {
     if (!silent) {
       const { pan, vol } = this.spatial(bot.pos);
       this.ctx.audio.impactSizzle(pan, vol * 0.7);
     }
+    if (killer && killer.kills !== undefined && killer !== bot) killer.kills = (killer.kills || 0) + 1;
     if (byPlayer) {
       this.flashCrosshair('kill');
       this.ctx.audio.killTick();
@@ -365,6 +542,11 @@ export class Game {
         if (this.ctx.missions && !this.demoMode) this.ctx.missions.onKill(true);
       }
     }
+    if (this.mode === 'train') {
+      // range targets recycle themselves
+      this.respawnQueue.push({ t: 1.4, x: bot.pos.x, y: bot.pos.y, z: bot.pos.z, name: bot.name });
+      return;
+    }
     if (this.enemiesAlive() === 0 && this.state === 'live') {
       setTimeout(() => this.endRound(true), 700);
     }
@@ -372,6 +554,12 @@ export class Game {
 
   onPlayerDeath() {
     this.ctx.audio.bodyFall(1);
+    if (this.mode === 'train') {
+      // no losing in the range — redeploy on the deck pad
+      const sp = [[-8, 18.5, 0.34], [20, 26, 2.6], [-30, 8, 1.2], [10, -4, 0.1]][(Math.random() * 4) | 0];
+      setTimeout(() => { if (this.state === 'live') this.ctx.player.reset(sp[0], sp[1], sp[2]); }, 900);
+      return;
+    }
     setTimeout(() => this.endRound(false), 600);
   }
 
@@ -410,6 +598,8 @@ export class Game {
     }
 
     this.ctx.world.update(dt, this.time);
+    // lobby cinematic: world animates (door, flyers, glass), no combat simulation
+    if (this.state === 'menu') { this.ctx.fx.update(dt); return; }
     this.ctx.player.update(dt, this.time);
     for (const b of this.bots) b.update(dt);
     this.ctx.fx.boltSystem.update(dt, this.ctx.fx);

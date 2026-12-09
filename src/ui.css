@@ -181,3 +181,48 @@ body.scoped #crosshair { opacity: 0 !important; }
 /* keep the ammo panel small so the gun stays visible */
 .h-bc { background: none !important; border: 0 !important; box-shadow: none !important; backdrop-filter: none !important; text-shadow: 0 1px 4px #000; }
 @media (max-height: 520px) { .h-bc { zoom: .68; } }
+
+/* ================= mode HUD: domination bar ================= */
+.dombar { display: flex; align-items: center; gap: 6px; margin-top: 4px; justify-content: center; }
+.dombar[hidden] { display: none; }
+.dz { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px;
+  border: 2px solid rgba(255,255,255,.4); border-radius: 5px; font: 800 12px Rajdhani, system-ui; color: #aeb8bf;
+  background: rgba(10,14,16,.55); transition: all .25s; }
+.dz.on.you { color: #35e0d0; border-color: #35e0d0; box-shadow: 0 0 8px rgba(53,224,208,.6); background: rgba(53,224,208,.12); }
+.dz.on.foe { color: #ff5a2a; border-color: #ff5a2a; box-shadow: 0 0 8px rgba(255,90,42,.6); background: rgba(255,90,42,.12); }
+.ds { font: 800 14px Rajdhani, system-ui; }
+.ds.you { color: #35e0d0; } .ds.foe { color: #ff5a2a; }
+.dombar i { opacity: .5; font-style: normal; }
+
+/* ================= operator panel ================= */
+.op-card { width: min(460px, 94vw) !important; }
+.op-head { display: flex; gap: 14px; align-items: center; margin: 10px 0 14px; }
+.op-avatar { width: 64px; height: 64px; border-radius: 10px; background: linear-gradient(135deg, #9be15d, #00e3ae);
+  display: flex; align-items: center; justify-content: center; font: 900 30px Rajdhani, system-ui; color: #0c1210; }
+.op-rank { font: 800 18px Rajdhani, system-ui; letter-spacing: .12em; color: #ffd75e; }
+.op-lvl { font: 600 12px Rajdhani, system-ui; opacity: .8; margin: 2px 0 6px; }
+.xpbar { height: 6px; background: rgba(255,255,255,.12); border-radius: 3px; overflow: hidden; }
+.xpbar i { display: block; height: 100%; background: linear-gradient(90deg, #35e0d0, #9be15d); }
+.op-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+.op-grid div { background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.1); border-radius: 8px; padding: 10px 6px; text-align: center; }
+.op-grid b { display: block; font: 800 20px Rajdhani, system-ui; color: #eef4f6; }
+.op-grid span { font: 600 9px system-ui; letter-spacing: .08em; opacity: .55; }
+.op-wallet { display: flex; gap: 10px; margin-bottom: 14px; }
+.wal { flex: 1; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.1); border-radius: 8px; padding: 8px 10px;
+  font: 700 13px Rajdhani, system-ui; display: flex; align-items: center; gap: 8px; }
+.dot { width: 10px; height: 10px; border-radius: 2px; display: inline-block; transform: rotate(45deg); }
+.dot.teal { background: #35e0d0; } .dot.orange { background: #ff5a2a; }
+
+/* ================= inventory panel ================= */
+.inv-card { width: min(640px, 94vw) !important; max-height: 92vh; overflow-y: auto; }
+.inv-hint { font-size: 13px; opacity: .7; margin-bottom: 10px; }
+.inv-extra { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+.inv-slot { background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.1); border-radius: 8px; padding: 10px; text-align: center; }
+.inv-slot b { display: block; font: 800 16px Rajdhani, system-ui; color: #9be15d; }
+.inv-slot span { font: 600 9px system-ui; letter-spacing: .06em; opacity: .55; }
+
+/* ================= end overlay actions ================= */
+.end-actions { display: flex; gap: 12px; justify-content: center; align-items: center; margin-top: 6px; }
+.end-actions .btn-alt { background: rgba(255,255,255,.08); border: 2px solid rgba(255,255,255,.25); color: #eef4f6;
+  font: 800 16px Rajdhani, system-ui; letter-spacing: .1em; padding: 12px 26px; border-radius: 8px; cursor: pointer; }
+.end-actions .btn-alt:hover { background: rgba(255,255,255,.16); }
