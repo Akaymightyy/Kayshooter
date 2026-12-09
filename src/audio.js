@@ -10,6 +10,13 @@ const GUN_SAMPLES = {
   pistol: { near: ['pistol_1', 'pistol_2'], far: 'pistol_far', gain: 0.95 },
 };
 
+// extra recordings (reloads, flesh hits, cannon bang) — key: file
+const EXTRA_FILES = {
+  reload_rifle: 'reload-rifle.mp3', reload_smg: 'reload-smg.mp3', reload_pistol: 'reload-pistol.mp3',
+  reload_sniper: 'reload-sniper.mp3', reload_shotgun: 'reload-shotgun.mp3', reload_rocket: 'reload-rpg.mp3',
+  flesh_1: 'impact-flesh-1.mp3', flesh_2: 'impact-flesh-2.mp3', boom_1: 'boom-1.wav',
+};
+
 export class SoundEngine {
   constructor() {
     this.ctx = null;
@@ -64,9 +71,10 @@ export class SoundEngine {
   async _loadSamples() {
     this.buffers = {};
     const base = import.meta.env.BASE_URL + 'audio/';
-    await Promise.all(SAMPLE_FILES.map(async (n) => {
+    const files = [...SAMPLE_FILES.map((n) => [n, n + '.mp3']), ...Object.entries(EXTRA_FILES)];
+    await Promise.all(files.map(async ([n, file]) => {
       try {
-        const r = await fetch(base + n + '.mp3');
+        const r = await fetch(base + file);
         this.buffers[n] = await this.ctx.decodeAudioData(await r.arrayBuffer());
       } catch (e) { console.warn('sound failed', n, e); }
     }));
@@ -112,13 +120,24 @@ export class SoundEngine {
     this._play('shotgun_1', { vol: 0.8 * vol, pan, rate: 0.55, lp: 2500, dur: 1.4, wet: 0.25 });
   }
 
+  /** Real reload recording; falls back to the synthesized clicks until it has loaded. */
+  reload(id) {
+    this._realReload = this._play('reload_' + id, { vol: 0.85, wet: 0.08, echo: 0.03 });
+    if (!this._realReload) this.magOut();
+  }
+
+  /** Bullet hitting a body. */
+  flesh(pan = 0, vol = 1) {
+    if (!this._play('flesh_' + (1 + ((Math.random() * 2) | 0)), { vol: 0.8 * vol, pan, rate: 0.95 + Math.random() * 0.1, wet: 0.05, echo: 0 })) this.impactSizzle(pan, vol);
+  }
+
   _click({ f = 2400, gain = 0.25, at = 0, low = 160 } = {}) {
     this._noise(0.025, { type: 'bandpass', freq: f, q: 3, gain, at });
     this._noise(0.05, { type: 'bandpass', freq: low * 3, q: 1.2, gain: gain * 0.9, at });
     this._tone(0.04, { type: 'sine', f0: low, f1: low * 0.5, gain: gain * 0.6, at });
   }
   magOut() { this._click({ f: 1800, gain: 0.22, low: 140 }); this._noise(0.12, { type: 'bandpass', freq: 1100, q: 1, gain: 0.07, at: 0.03 }); }
-  magIn() { this._click({ f: 2600, gain: 0.3, low: 180 }); this._click({ at: 0.07, f: 3200, gain: 0.18 }); }
+  magIn() { if (this._realReload) return; this._click({ f: 2600, gain: 0.3, low: 180 }); this._click({ at: 0.07, f: 3200, gain: 0.18 }); }
   boltRack() { this._click({ f: 1500, gain: 0.32, low: 120 }); this._click({ at: 0.11, f: 2900, gain: 0.32, low: 200 }); }
   dryFire() { this._click({ f: 3400, gain: 0.2, low: 200 }); }
   pinPull() { this._click({ f: 3800, gain: 0.2 }); this._tone(0.25, { type: 'sine', f0: 4200, f1: 3600, gain: 0.03, at: 0.02 }); }
@@ -126,6 +145,7 @@ export class SoundEngine {
   /** Real muzzle blast pitched way down = deep explosion, plus sub thump and flying debris. */
   explosion(vol = 1) {
     const v = Math.min(1.3, vol);
+    this._play('boom_1', { vol: 0.9 * v, wet: 0.3, echo: 0.2 }); // real cannon bang underneath
     const ok = this._play('shotgun_1', { vol: 1.0 * v, rate: 0.3, lp: 1800, dur: 3.2, wet: 0.35, echo: 0.25 });
     if (ok) {
       this._play('sniper_1', { vol: 0.8 * v, rate: 0.42, lp: 2600, at: 0.02, dur: 2.6, wet: 0.3 });

@@ -70,6 +70,9 @@ export function makeCharacter(name, weaponNode) {
   for (const c of gltf.animations) actions[c.name.split('|').pop()] = mixer.clipAction(c);
   actions.Idle?.play();
   mixer.update(0);
+  // cartoon-sized heads -> human proportions (re-applied each frame, animation resets bones)
+  const headBone = model.getObjectByName('Head');
+  headBone?.scale.setScalar(0.72);
   model.updateMatrixWorld(true);
   const box = new THREE.Box3();
   const v = new THREE.Vector3();
@@ -86,5 +89,5 @@ export function makeCharacter(name, weaponNode) {
   const s = 1.85 / (box.max.y - box.min.y);
   model.scale.multiplyScalar(s);
   model.position.y = -box.min.y * s;
-  return { model, mixer, actions };
+  return { model, mixer, actions, headBone };
 }

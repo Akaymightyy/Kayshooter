@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { COLORS, CONFIG } from './config.js';
 import { WEAPONS, getStartWeapon } from './weapons.js';
-import { loadGun } from './models.js';
+import { loadGun, load } from './models.js';
 
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 
@@ -85,7 +85,7 @@ export class Player {
     this.magGroup = new THREE.Object3D(); // reload steam origin
     this.magGroup.position.set(0, -0.05, -0.05);
     this.muzzleAnchor = new THREE.Object3D();
-    this.muzzleLight = new THREE.PointLight(COLORS.pink, 0, 7, 2.0);
+    this.muzzleLight = new THREE.PointLight(0xffb050, 0, 7, 2.0);
     this.gunGroup.add(this.magGroup, this.muzzleAnchor, this.muzzleLight);
 
     this.guns = WEAPONS.map((w) => {
@@ -194,7 +194,7 @@ export class Player {
     if (this.ammo >= this.weapon.mag) return;
     this.ads = false;
     this.reloadT = 0;
-    this.ctx.audio.magOut();
+    this.ctx.audio.reload(this.weapon.rocket ? 'rocket' : this.weapon.id);
   }
 
   startInspect() {
@@ -207,16 +207,12 @@ export class Player {
     if (!this.alive || this.grenades <= 0) return;
     this.grenades--;
     const mesh = new THREE.Group();
-    const shell = new THREE.Mesh(
-      new THREE.SphereGeometry(0.11, 12, 10),
-      new THREE.MeshStandardMaterial({ color: 0x3a3f45, roughness: 0.4, metalness: 0.7 })
-    );
-    const core = new THREE.Mesh(
-      new THREE.SphereGeometry(0.075, 10, 8),
-      new THREE.MeshStandardMaterial({ color: COLORS.pink, emissive: COLORS.pink, emissiveIntensity: 2.2, toneMapped: false })
-    );
-    core.position.y = 0.02;
-    mesh.add(shell, core);
+    load('weapons/k-weapon-grenade').then((g) => {
+      const m = g.scene.clone(true);
+      const size = new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3());
+      m.scale.multiplyScalar(0.3 / Math.max(size.x, size.y, size.z));
+      mesh.add(m);
+    });
     const spawn = this.eyePos().addScaledVector(this.forward, 0.5);
     mesh.position.copy(spawn);
     this.ctx.scene.add(mesh);
@@ -252,7 +248,7 @@ export class Player {
         if (stuck) {
           g.stuck = true;
           g.vel.set(0, 0, 0);
-          this.ctx.fx.impact(g.mesh.position, V3(0, 1, 0), COLORS.pink);
+          this.ctx.fx.impact(g.mesh.position, V3(0, 1, 0), 0xffc46a);
         } else {
           g.mesh.position.copy(next);
           g.spin += dt * 9;
@@ -264,9 +260,7 @@ export class Player {
       const beepTimes = [0.2, 0.6, 1.0];
       while (g.beeps < 3 && g.fuse > beepTimes[g.beeps]) {
         g.beeps++;
-        g.mesh.children[1].material.emissiveIntensity = 5;
       }
-      g.mesh.children[1].material.emissiveIntensity += (2.2 - g.mesh.children[1].material.emissiveIntensity) * dt * 6;
       if (g.fuse >= CONFIG.GRENADE_FUSE) {
         this.ctx.game.explodeGrenade(g.mesh.position.clone());
         this.ctx.scene.remove(g.mesh);
@@ -302,7 +296,7 @@ export class Player {
       const b = this.ctx.fx.boltSystem.spawn(this.eyePos(), dir.normalize(), 'player', w.speed, w.rocket ? 3 : CONFIG.BOLT_LIFE, 0);
       if (b) { b.dmg = w.dmg; b.headDmg = w.head; b.rocket = !!w.rocket; }
     }
-    this.ctx.fx.muzzle(muzzleWorld, this.forward, COLORS.pinkHot);
+    this.ctx.fx.muzzle(muzzleWorld, this.forward, 0xffc46a);
     this.muzzleLight.intensity = 5;
     this.recoil = Math.min(1.6, this.recoil + w.kick);
     this.recoilPitch += (0.011 + Math.random() * 0.004) * w.kick;
@@ -505,7 +499,7 @@ export class Player {
           this.ctx.audio.magIn();
         }
         if (this.reloadT >= this.weapon.reload) {
-          this.ctx.audio.boltRack();
+          if (!this.ctx.audio._realReload) this.ctx.audio.boltRack();
           this.reloadT = -1;
           this._reloadSteam = false;
           this.ammo = this.weapon.mag;

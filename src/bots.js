@@ -156,6 +156,7 @@ export class Bot {
   _updateDeath(dt) {
     this.deadT += dt;
     this.char?.mixer.update(dt);
+    this.char?.headBone?.scale.setScalar(0.72);
     // drop to the floor if killed mid-air
     const g = this.ctx.world.groundTop(this.pos.x, this.pos.z, this.pos.y + 0.5);
     if (g === -Infinity || this.pos.y > g) {
@@ -287,6 +288,7 @@ export class Bot {
     const act = this.char?.actions[this.anim];
     if (act) act.timeScale = moving ? THREE.MathUtils.clamp(Math.hypot(this.vel.x, this.vel.z) / 3.4, 0.7, 1.5) : 1;
     this.char?.mixer.update(dt);
+    this.char?.headBone?.scale.setScalar(0.72);
     // footsteps
     if (moving && this.grounded) {
       this.stepT -= dt;
