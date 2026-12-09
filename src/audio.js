@@ -378,6 +378,14 @@ export class SoundEngine {
     src.start();
   }
 
+  /** Bullet passing close by: sharp crack + short air tear. */
+  whiz(pan = 0, vol = 1) {
+    if (!this.enabled) return;
+    this._noise(0.14, { type: 'bandpass', freq: 3800, q: 1.4, gain: 0.22 * vol, pan, fadeOut: 0.12 });
+    this._noise(0.07, { type: 'highpass', freq: 2200, q: 0.7, gain: 0.18 * vol, pan, fadeOut: 0.06 });
+    this._tone(0.12, { type: 'sine', f0: 2600, f1: 900, gain: 0.04 * vol, pan });
+  }
+
   /** Jetpack fuel sputter warning. */
   sputter() {
     for (let i = 0; i < 4; i++) {

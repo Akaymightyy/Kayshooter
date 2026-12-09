@@ -200,6 +200,18 @@ export class BoltSystem {
       if (b.life >= b.maxLife) { b.active = false; continue; }
       p0.x = p1.x; p0.y = p1.y; p0.z = p1.z;
 
+      // supersonic crack as a hostile round passes close to the player's head
+      if (this.listener && b.team !== 'player' && !b.rocket && !b.whizzed) {
+        const L = this.listener();
+        if (L) {
+          const dx = p0.x - L.x, dy = p0.y - L.y, dz = p0.z - L.z;
+          if (dx * dx + dy * dy + dz * dz < 7) {
+            b.whizzed = true;
+            this.onWhiz && this.onWhiz(dx, dz);
+          }
+        }
+      }
+
       if (b.trail > 0) {
         b.trailT = (b.trailT || 0) - dt;
         if (b.trailT <= 0) {
