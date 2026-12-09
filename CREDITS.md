@@ -25,3 +25,12 @@ sniper recordings pitched down and layered with synthesized sub-bass and debris.
 (`reload-*`, `impact-flesh-*`, `boom-1`) are CC0 clips from OpenGameArt (springyspringo, zer0sol, Kenney, qubodup and others), taken from
 https://github.com/atlesque/mbp-scrum-city and https://github.com/mrellcrane/smokeem, which list each original author in their sound credits.
 Dry-fire and grenade-pin sounds are synthesized in code.
+
+## Zombies (`public/models/zombie/`)
+
+Animated zombie models by **Quaternius** (https://quaternius.com), from the *Post Apocalypse Pack*
+(CC0 / CC-BY 3.0, free for commercial use; **credit: Quaternius**). Found in the public repo
+https://github.com/chien521/zombie_survivors (Draco-compressed .glb copies):
+`zombie_basic` (Walker), `zombie_ribcage` (Runner), `zombie_arm` (Lurcher), `zombie_chubby` (Brute).
+Some models in that pack are CC-BY 3.0, so the credit above is required. Decoder files in `public/draco/`
+come from three.js (MIT).
