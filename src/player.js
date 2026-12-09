@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { COLORS, CONFIG } from './config.js';
 import { WEAPONS, getStartWeapon } from './weapons.js';
 import { loadGun, load } from './models.js';
+import { showDamageDir } from './grade.js';
 
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 
@@ -304,9 +305,17 @@ export class Player {
     this.ctx.game.onPlayerShot();
   }
 
-  takeDamage(dmg, fromPos) {
+  takeDamage(dmg, fromPos, travelDir) {
     if (!this.alive) return;
     this.hp -= dmg;
+    // direction the damage came from, relative to where you are looking
+    let ax = 0, az = 0;
+    if (travelDir) { ax = -travelDir.x; az = -travelDir.z; }
+    else if (fromPos && fromPos !== this.pos) { ax = fromPos.x - this.pos.x; az = fromPos.z - this.pos.z; }
+    if (ax || az) {
+      const f = this.forward;
+      showDamageDir(Math.atan2(ax * -f.z + az * f.x, ax * f.x + az * f.z));
+    }
     this.lastDamageT = 0;
     const dom = this.ctx.dom;
     dom.dmgVignette.style.transition = 'none';

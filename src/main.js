@@ -10,6 +10,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { makeGradePass } from './grade.js';
 
 import { CONFIG } from './config.js';
 import { World } from './world.js';
@@ -40,9 +41,9 @@ const renderer = new THREE.WebGLRenderer({ antialias: !isTouch, powerPreference:
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, isTouch ? 1.5 : 1.75));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap; // crisp, hard-edged noon shadows
+renderer.shadowMap.type = isTouch ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap; // soft edges on desktop
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.06;
+renderer.toneMappingExposure = 1.0;
 document.getElementById('app').appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -70,6 +71,8 @@ vmPass.clearDepth = true;
 composer.addPass(vmPass);
 const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.52, 0.45, 0.82);
 composer.addPass(bloom);
+const grade = makeGradePass(isTouch);
+composer.addPass(grade);
 composer.addPass(new OutputPass());
 
 // ---------------- game objects ----------------
@@ -237,6 +240,9 @@ function loop() {
     }
 
     updateDecor(dt);
+    grade.uniforms.time.value += dt;
+    const lowK = game.state === 'live' ? Math.max(0, Math.min(1, (45 - player.hp) / 35)) : 0;
+    grade.uniforms.lowHp.value += (lowK - grade.uniforms.lowHp.value) * Math.min(1, dt * 4);
     composer.render();
     frameFails = 0;
   } catch (err) {
