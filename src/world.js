@@ -67,6 +67,7 @@ export class World {
       depthWrite: false,
       fog: false,
       uniforms: {
+        time: { value: 0 },
         top: { value: new THREE.Color(COLORS.skyTop) },
         horizon: { value: new THREE.Color(COLORS.skyHorizon) },
       },
@@ -74,11 +75,18 @@ export class World {
         varying vec3 vPos;
         void main() { vPos = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
       fragmentShader: `
-        uniform vec3 top; uniform vec3 horizon; varying vec3 vPos;
+        uniform vec3 top; uniform vec3 horizon; uniform float time; varying vec3 vPos;
         void main() {
           float h = normalize(vPos).y;
           float t = smoothstep(-0.04, 0.42, h);
           vec3 col = mix(horizon, top, t);
+          // soft drifting clouds (cheap value noise, two octaves)
+          vec2 cp = vPos.xz / (abs(vPos.y) + 260.0) * 2.4 + vec2(time * 0.004, 0.0);
+          vec2 ci = floor(cp), cf = fract(cp); cf = cf * cf * (3.0 - 2.0 * cf);
+          float n = mix(mix(fract(sin(dot(ci, vec2(127.1, 311.7))) * 43758.5), fract(sin(dot(ci + vec2(1.0, 0.0), vec2(127.1, 311.7))) * 43758.5), cf.x),
+                        mix(fract(sin(dot(ci + vec2(0.0, 1.0), vec2(127.1, 311.7))) * 43758.5), fract(sin(dot(ci + vec2(1.0, 1.0), vec2(127.1, 311.7))) * 43758.5), cf.x), cf.y);
+          float cloud = smoothstep(0.52, 0.9, n) * smoothstep(0.03, 0.3, h) * (1.0 - smoothstep(0.55, 0.95, h));
+          col = mix(col, vec3(1.0, 0.985, 0.96), cloud * 0.8);
           // sun-side warm tint
           col += vec3(0.10, 0.06, 0.0) * pow(max(0.0, 1.0 - abs(h)), 6.0);
           gl_FragColor = vec4(col, 1.0);
@@ -116,25 +124,25 @@ export class World {
     envScene.add(sunBall);
     this.envMap = pmrem.fromScene(envScene, 0.04).texture;
     this.scene.environment = this.envMap;
-    this.scene.fog = new THREE.FogExp2(COLORS.fog, 0.00085);
+    this.scene.fog = new THREE.FogExp2(0xe4eef8, 0.0016); // light haze: distant canyon fades, depth reads
   }
 
   _buildLights() {
-    const sun = new THREE.DirectionalLight(COLORS.sunColor, 3.1);
+    const sun = new THREE.DirectionalLight(0xffecc8, 3.5);
     sun.position.copy(this.sunDir).multiplyScalar(140);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.mapSize.setScalar(matchMedia('(pointer: coarse)').matches ? 2048 : 4096);
     sun.shadow.camera.left = -85; sun.shadow.camera.right = 85;
     sun.shadow.camera.top = 85; sun.shadow.camera.bottom = -85;
     sun.shadow.camera.near = 20; sun.shadow.camera.far = 320;
     sun.shadow.bias = -0.0006;
     sun.shadow.normalBias = 0.035;
-    sun.shadow.radius = 1;
+    sun.shadow.radius = 2.5;
     this.scene.add(sun);
     this.scene.add(sun.target);
     this.sun = sun;
 
-    const hemi = new THREE.HemisphereLight(0xbfdfff, 0xc9a580, 0.85);
+    const hemi = new THREE.HemisphereLight(0xbfdfff, 0xc9a580, 0.7); // lower fill = deeper shadows
     this.scene.add(hemi);
   }
 
@@ -983,6 +991,7 @@ export class World {
   // ---------- per-frame ----------
   update(dt, t) {
     this.time = t;
+    this.skyDome.material.uniforms.time.value = t;
     for (const h of this.holoMats) h.uniforms.uTime.value = t;
 
     // hover crates bob

@@ -422,7 +422,7 @@ export class Game {
     if (hit.playerHit) {
       fx.impact(hit.point, hit.normal, COLORS.enemyLaser);
       audio.impactSizzle(0, 0.8);
-      this.ctx.player.takeDamage(CONFIG.LASER_DMG_PLAYER * (hit.head ? 1.8 : 1), hit.point);
+      this.ctx.player.takeDamage(CONFIG.LASER_DMG_PLAYER * (hit.head ? 1.8 : 1), hit.point, bolt.dir);
       return;
     }
     // world hits
@@ -447,6 +447,7 @@ export class Game {
       return;
     }
     fx.impact(hit.point, hit.normal, 0xd8dcdf);
+    fx.bulletHole(hit.point, hit.normal);
     audio.impactSizzle(pan, vol);
     if (Math.random() < 0.3) audio.ricochet(pan);
   }

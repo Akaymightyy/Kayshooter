@@ -293,6 +293,30 @@ export class Effects {
     }
     this.decalIdx = 0;
 
+    // bullet holes: stick to any surface, fade after a while
+    this.holes = [];
+    const hc = document.createElement('canvas');
+    hc.width = hc.height = 64;
+    const hg = hc.getContext('2d');
+    const dust = hg.createRadialGradient(32, 32, 3, 32, 32, 30);
+    dust.addColorStop(0, 'rgba(25,24,24,.95)'); dust.addColorStop(0.28, 'rgba(30,28,28,.8)');
+    dust.addColorStop(0.45, 'rgba(120,115,108,.35)'); dust.addColorStop(1, 'rgba(120,115,108,0)');
+    hg.fillStyle = dust; hg.fillRect(0, 0, 64, 64);
+    hg.strokeStyle = 'rgba(20,20,20,.55)'; hg.lineWidth = 1;
+    for (let i = 0; i < 7; i++) {
+      const a = Math.random() * 6.28, r = 9 + Math.random() * 14;
+      hg.beginPath(); hg.moveTo(32 + Math.cos(a) * 5, 32 + Math.sin(a) * 5); hg.lineTo(32 + Math.cos(a) * r, 32 + Math.sin(a) * r); hg.stroke();
+    }
+    const holeMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(hc), transparent: true, depthWrite: false,
+      polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+    for (let i = 0; i < 48; i++) {
+      const m = new THREE.Mesh(dGeo, holeMat.clone());
+      m.visible = false; m.renderOrder = 3;
+      scene.add(m);
+      this.holes.push({ mesh: m, life: 0 });
+    }
+    this.holeIdx = 0;
+
     this.boltSystem = null; // wired by game
   }
 
@@ -345,6 +369,28 @@ export class Effects {
     d.mesh.scale.setScalar(size);
     d.mesh.material.opacity = 0.75;
     d.life = 0;
+  }
+
+  /** Bullet hole + flying dust chips on any surface. */
+  bulletHole(pos, normal) {
+    const h = this.holes[this.holeIdx];
+    this.holeIdx = (this.holeIdx + 1) % this.holes.length;
+    h.mesh.visible = true;
+    h.mesh.position.copy(pos).addScaledVector(normal, 0.02);
+    h.mesh.lookAt(pos.x + normal.x, pos.y + normal.y, pos.z + normal.z);
+    h.mesh.rotateZ(Math.random() * 6.28);
+    h.mesh.scale.setScalar(0.22 + Math.random() * 0.12);
+    h.mesh.material.opacity = 1;
+    h.life = 0;
+    for (let i = 0; i < 5; i++) {
+      const s = 2 + Math.random() * 4;
+      this.spark.spawn({
+        x: pos.x, y: pos.y, z: pos.z,
+        vx: (normal.x + (Math.random() - 0.5)) * s, vy: (normal.y + Math.random() * 0.8) * s, vz: (normal.z + (Math.random() - 0.5)) * s,
+        life: 0.35 + Math.random() * 0.3, size0: 0.08, size1: 0.03,
+        c0: [0.62, 0.6, 0.56], c1: [0.4, 0.38, 0.36], a0: 1, a1: 0, gravity: -16, drag: 0.98,
+      });
+    }
   }
 
   /** Small-arms impact: sparks + puff + optional floor scorch. */
@@ -531,6 +577,12 @@ export class Effects {
       l.light.intensity = l.base * (1 - k) * (1 - k);
     }
 
+    for (const h of this.holes) {
+      if (!h.mesh.visible) continue;
+      h.life += dt;
+      if (h.life > 25) h.mesh.visible = false;
+      else if (h.life > 18) h.mesh.material.opacity = 1 - (h.life - 18) / 7;
+    }
     for (const d of this.decals) {
       if (!d.mesh.visible) continue;
       d.life += dt;
