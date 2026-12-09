@@ -61,7 +61,8 @@ export function preload() {
   ]);
 }
 
-/** Animated soldier, 1.85 m tall, feet at y=0, facing +Z, holding `weaponNode`. Null until loaded. */
+/** Animated soldier, 1.85 m tall, feet at y=0, facing +Z, holding `weaponNode`. Null until loaded.
+ *  Materials are cloned per instance (returned by name) so bots can be tinted individually. */
 export function makeCharacter(name, weaponNode) {
   const gltf = chars[name];
   if (!gltf) return null;
@@ -80,10 +81,18 @@ export function makeCharacter(name, weaponNode) {
   model.updateMatrixWorld(true);
   const box = new THREE.Box3();
   const v = new THREE.Vector3();
+  const mats = {};
   model.traverse((o) => {
     if (!o.isMesh) return;
     o.castShadow = true;
     o.frustumCulled = false;
+    const clone = (m) => {
+      const c = m.clone();
+      c.emissive = new THREE.Color(c.emissive !== undefined ? c.emissive : 0x000000);
+      if (m.name) mats[m.name] = c;
+      return c;
+    };
+    o.material = Array.isArray(o.material) ? o.material.map(clone) : clone(o.material);
     let p = o, isGun = false;
     while (p) { if (guns.includes(p.name)) isGun = true; p = p.parent; }
     if (isGun) return;
@@ -93,11 +102,12 @@ export function makeCharacter(name, weaponNode) {
   const s = 1.85 / (box.max.y - box.min.y);
   model.scale.multiplyScalar(s);
   model.position.y = -box.min.y * s;
-  return { model, mixer, actions, headBone };
+  return { model, mixer, actions, headBone, mats };
 }
 
-// ---------------- zombies (loaded on demand, Draco) ----------------
-const ZOMBIE_FILES = ['zombie_basic', 'zombie_ribcage', 'zombie_chubby', 'zombie_arm'];
+// ---------------- zombies (loaded on demand, Draco + WebP) ----------------
+// Models: [FREE] 3D Zombies Pack by Polyy.AI (CC0). See CREDITS.md.
+const ZOMBIE_FILES = ['zombie_cop', 'zombie_runner', 'zombie_rotten_suit', 'zombie_bloater', 'zombie_butcher', 'zombie_ragged'];
 const zgltf = {};
 let zState = 'idle', zPromise = null;
 export function ensureZombies() {
@@ -124,14 +134,24 @@ export function makeCreature(file, height) {
   model.updateMatrixWorld(true);
   const box = new THREE.Box3(), v = new THREE.Vector3();
   const shadows = !matchMedia('(pointer: coarse)').matches;
+  // unique material per instance so hurt-flashes affect only this zombie
+  const mats = [];
   model.traverse((o) => {
     if (!o.isMesh) return;
     o.castShadow = shadows;
+    const clone = (m) => {
+      const c = m.clone();
+      c.color = new THREE.Color(m.color || 0xffffff);
+      if (c.emissive === undefined) c.emissive = new THREE.Color(0x000000);
+      return c;
+    };
+    o.material = Array.isArray(o.material) ? o.material.map(clone) : clone(o.material);
+    for (const m of (Array.isArray(o.material) ? o.material : [o.material])) if (!mats.includes(m)) mats.push(m);
     const pos = o.geometry.attributes.position;
     for (let i = 0; i < pos.count; i += 3) box.expandByPoint(o.getVertexPosition(i, v).applyMatrix4(o.matrixWorld));
   });
   const s = height / (box.max.y - box.min.y);
   model.scale.multiplyScalar(s);
   model.position.y = -box.min.y * s;
-  return { model, mixer, actions };
+  return { model, mixer, actions, mats };
 }

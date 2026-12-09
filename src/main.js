@@ -134,9 +134,14 @@ window.addEventListener('ks-exit', enterLobby);
 function startGame() {
   if (!assetsReady) return;
   if (!demoMode && getSelectedMode() === 'zom' && !zombiesReady()) {
-    // zombies download on demand (1.7 MB): tap PLAY again once they're in
+    // zombies download on demand (~2 MB): lock the button and deploy as soon as they're in
     dom.startBtn.textContent = 'LOADING ZOMBIES…';
-    ensureZombies().then(() => { dom.startBtn.textContent = 'PLAY'; });
+    dom.startBtn.disabled = true;
+    ensureZombies().then(() => {
+      dom.startBtn.textContent = 'PLAY';
+      dom.startBtn.disabled = false;
+      startGame(); // continue the deployment the player already asked for
+    }).catch(() => { dom.startBtn.textContent = 'ZOMBIE PACK FAILED — CHECK CONNECTION'; dom.startBtn.disabled = false; });
     return;
   }
   audio.init();

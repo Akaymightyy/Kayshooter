@@ -1,5 +1,7 @@
-// Zombie enemies for Zombie Survival. Models: Quaternius (see CREDITS.md).
-// Same interface as Bot (team, pos, hitSpheres, takeDamage...) so bolts, grenades and allies work unchanged.
+// Zombie enemies for Zombie Survival.
+// Models: [FREE] 3D Zombies Pack by Polyy.AI — CC0 1.0 (see CREDITS.md).
+// Clips available per model: Zombie Attack, Zombie Reach, Zombie Idle, Zombie Shamble, Zombie Drag.
+// Death / hit reactions are procedural (topple + flash) since the pack ships no Death clip.
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
 import { makeCreature } from './models.js';
@@ -7,10 +9,12 @@ import { makeCreature } from './models.js';
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 
 export const ZOMBIE_TYPES = {
-  walker:  { file: 'zombie_basic',   label: 'WALKER',  hp: 90,  speed: 2.1, dmg: 13, h: 1.85, run: false, attack: ['Punch', 'Run_Attack'], pitch: 1.0 },
-  runner:  { file: 'zombie_ribcage', label: 'RUNNER',  hp: 55,  speed: 4.7, dmg: 9,  h: 1.75, run: true,  attack: ['Jump'], pitch: 1.25 },
-  lurcher: { file: 'zombie_arm',     label: 'LURCHER', hp: 75,  speed: 3.5, dmg: 12, h: 1.9,  run: true,  attack: ['Run_Attack', 'Punch'], pitch: 0.9 },
-  brute:   { file: 'zombie_chubby',  label: 'BRUTE',   hp: 320, speed: 1.9, dmg: 26, h: 2.3,  run: false, attack: ['Punch', 'Run_Attack'], pitch: 0.62 },
+  walker:  { file: 'zombie_cop',         label: 'WALKER',  hp: 110, speed: 2.2, dmg: 14, h: 1.85, gait: 1.5,  walk: 'Zombie Shamble', run: 'Zombie Shamble', attacks: ['Zombie Attack', 'Zombie Reach'], pitch: 0.95 },
+  husk:    { file: 'zombie_ragged',      label: 'HUSK',    hp: 80,  speed: 2.6, dmg: 11, h: 1.8,  gait: 1.7,  walk: 'Zombie Shamble', run: 'Zombie Shamble', attacks: ['Zombie Reach', 'Zombie Attack'], pitch: 1.1 },
+  runner:  { file: 'zombie_runner',      label: 'RUNNER',  hp: 65,  speed: 4.7, dmg: 9,  h: 1.75, gait: 2.0,  walk: 'Zombie Shamble', run: 'Zombie Shamble', attacks: ['Zombie Reach', 'Zombie Attack'], pitch: 1.3 },
+  lurcher: { file: 'zombie_rotten_suit', label: 'LURCHER', hp: 90,  speed: 3.2, dmg: 12, h: 1.8,  gait: 1.4,  walk: 'Zombie Drag',    run: 'Zombie Shamble', attacks: ['Zombie Reach', 'Zombie Attack'], pitch: 1.05 },
+  heavy:   { file: 'zombie_butcher',     label: 'HEAVY',   hp: 190, speed: 2.4, dmg: 18, h: 2.0,  gait: 1.4,  walk: 'Zombie Shamble', run: 'Zombie Shamble', attacks: ['Zombie Attack', 'Zombie Reach'], pitch: 0.75 },
+  brute:   { file: 'zombie_bloater',     label: 'BRUTE',   hp: 360, speed: 1.9, dmg: 26, h: 2.15, gait: 1.3,  walk: 'Zombie Shamble', run: 'Zombie Shamble', attacks: ['Zombie Reach', 'Zombie Attack'], pitch: 0.6 },
 };
 
 export class Zombie {
@@ -38,6 +42,7 @@ export class Zombie {
     this.atkT = 0;
     this.dealt = false;
     this.hurtT = 0;
+    this.flashT = 0;
     this.deadT = 0;
     this.spawnT = 0;
     this.groanT = 1 + Math.random() * 4;
@@ -55,7 +60,8 @@ export class Zombie {
     ctx.scene.add(this.group);
     this.group.position.copy(this.pos);
     this.group.rotation.y = this.yaw;
-    this._play(this._moveClip(), { fade: 0 });
+    this._play(T.walk, { fade: 0 });
+    this._moveAct = this.char && this.char.actions[T.walk];
   }
 
   get chestPos() { return this._cp.set(this.pos.x, this.pos.y + 1.15 * this.sc, this.pos.z); }
@@ -70,11 +76,18 @@ export class Zombie {
     ];
   }
 
-  _moveClip() { return this.cfg.run || this.speed > 3.2 ? 'Run' : 'Walk'; }
+  _clip(...names) {
+    const c = this.char;
+    if (!c) return null;
+    for (const n of names) if (c.actions[n]) return n;
+    return null;
+  }
+
+  _moveClip() { return this.cfg.run || this.speed > 3.2 ? this.cfg.run : this.cfg.walk; }
 
   _play(name, { once = false, fade = 0.2 } = {}) {
     const c = this.char;
-    if (!c) return;
+    if (!c || !name) return;
     const a = c.actions[name];
     if (!a || (this.anim === name && !once)) return;
     if (this.anim && c.actions[this.anim] && c.actions[this.anim] !== a) c.actions[this.anim].fadeOut(fade);
@@ -91,35 +104,71 @@ export class Zombie {
     this.hp -= dmg;
     const fx = this.ctx.fx;
     fx.impact(hitPos, V3(0, 0.4, 0.9).normalize(), 0x8a0b0b);
-    if (this.hp > 0 && this.atkPhase < 0 && dmg > 18 && Math.random() < 0.45 && this.hurtT <= 0) {
+    if (this.hp > 0 && dmg > 12) {
+      // procedural hurt feedback: red flash + slight shove (the pack has no hit clip)
+      this.flashT = 0.14;
       this.hurtT = 0.28;
-      this._play('HitReact', { once: true, fade: 0.05 });
+      if (kickDir) { this.vel.x += kickDir.x * 1.6; this.vel.z += kickDir.z * 1.6; }
     }
     if (this.hp <= 0) this.die(fromPlayer, kickDir, killer);
+  }
+
+  _flash(on) {
+    const mats = this.char && this.char.mats;
+    if (!mats) return;
+    for (const m of mats) {
+      if (!m.emissive) continue;
+      m.emissive.setHex(on ? 0x941515 : 0x000000);
+      m.emissiveIntensity = on ? 0.9 : 0;
+    }
   }
 
   die(fromPlayer, kickDir, killer) {
     if (!this.alive) return;
     this.alive = false;
     this.deadT = 0;
+    this._flash(false);
     const cp = this.chestPos.clone();
     for (let i = 0; i < 3; i++) this.ctx.fx.impact(cp, V3(Math.random() - 0.5, 0.6, Math.random() - 0.5).normalize(), 0x7a0808);
-    this._play('Death', { once: true, fade: 0.08 });
     const { pan, vol } = this.ctx.game.spatial(this.pos);
     this.ctx.audio.zombieDie(pan, vol, this.cfg.pitch);
+    // freeze current pose, then topple in _updateDeath — fall along the killing shot's direction
+    const act = this.char && this.char.actions[this.anim];
+    if (act) { act.paused = true; }
+    this.toppleYaw = kickDir ? Math.atan2(kickDir.x, kickDir.z) : this.yaw;
+    this.group.rotation.order = 'YXZ';
+    this.toppleDir = 1;
     this.ctx.game.onBotDeath(this, fromPlayer, false, killer);
   }
 
   _updateDeath(dt) {
     this.deadT += dt;
     this.char?.mixer.update(dt);
+    // procedural topple: pitch the whole body into a lying pose around the feet pivot
+    const dir = this.toppleDir || 1;
+    this.group.rotation.y = this.toppleYaw ?? this.yaw;
+    if (this.deadT < 0.6) {
+      const t = Math.min(1, this.deadT / 0.55);
+      const k = 1 - Math.pow(1 - t, 3); // easeOutCubic
+      this.group.rotation.x = 1.5 * dir * k;
+      this.group.position.y = this.pos.y + 0.18 * this.sc * Math.sin(k * Math.PI); // lift over the arc so it doesn't clip
+    } else {
+      this.group.rotation.x = 1.5 * dir;
+      if (this.deadT < 1.2) this.group.position.y = this.pos.y; // settle after the small bounce
+    }
+    if (this.deadT > 0.45 && !this.thudded) {
+      this.thudded = true;
+      const sp = this.ctx.game.spatial(this.pos);
+      this.ctx.audio.bodyFall(sp.vol);
+    }
     const g = this.ctx.world.groundTop(this.pos.x, this.pos.z, this.pos.y + 0.5);
     if (g === -Infinity || this.pos.y > g) {
       this.vel.y -= CONFIG.GRAVITY * dt;
       this.pos.y += this.vel.y * dt;
       if (g !== -Infinity && this.pos.y < g) this.pos.y = g;
     }
-    this.group.position.set(this.pos.x, this.pos.y - (this.deadT > 4 ? (this.deadT - 4) * 0.5 : 0), this.pos.z);
+    const sink = this.deadT > 4 ? (this.deadT - 4) * 0.5 : 0;
+    if (this.deadT >= 1.2 || sink > 0) this.group.position.set(this.pos.x, this.pos.y - sink, this.pos.z);
     if (this.deadT > 7) this.ctx.game.removeBot(this);
   }
 
@@ -173,6 +222,10 @@ export class Zombie {
     this.spawnT += dt;
     this.jumpCd -= dt; this.atkT -= dt; this.hurtT -= dt;
 
+    // hurt flash decay
+    if (this.flashT > 0) { this.flashT -= dt; this._flash(this.flashT > 0); }
+    else if (this.flashT !== 0 && this.flashT <= 0) { this._flash(false); this.flashT = 0; }
+
     this.tickT -= dt;
     if (this.tickT <= 0) { this.tickT = 0.3 + Math.random() * 0.15; this.target = this._pickTarget(); }
 
@@ -192,14 +245,14 @@ export class Zombie {
 
       if (this.atkPhase >= 0) {
         this.atkPhase += dt;
-        if (!this.dealt && this.atkPhase >= 0.42) {
+        if (!this.dealt && this.atkPhase >= 0.62) { // clip impact lands ~40% into the 1.6s swing
           this.dealt = true;
           if (d < reach * 1.4 && Math.abs(dy) < 2.3) this._hit(tgt, this.target.isPlayer, dx / d, dz / d);
         }
-        if (this.atkPhase >= 0.95) { this.atkPhase = -1; this.atkT = 0.35 + Math.random() * 0.4; }
+        if (this.atkPhase >= 1.15) { this.atkPhase = -1; this.atkT = 0.35 + Math.random() * 0.4; }
       } else if (d < reach && Math.abs(dy) < 2.1 && this.atkT <= 0 && this.hurtT <= 0) {
         this.atkPhase = 0; this.dealt = false;
-        const clip = this.cfg.attack.find((n) => this.char && this.char.actions[n]);
+        const clip = this._clip(...this.cfg.attacks);
         if (clip) this._play(clip, { once: true, fade: 0.08 });
         const sp = game.spatial(this.pos);
         this.ctx.audio.zombieAttack(sp.pan, sp.vol);
@@ -219,7 +272,7 @@ export class Zombie {
       }
     }
 
-    // knockback from grenades
+    // knockback from grenades / bullet shove
     if (this.vel.x || this.vel.z) {
       this._move(this.vel.x * dt, this.vel.z * dt, dt);
       const k = Math.max(0, 1 - 5 * dt);
@@ -250,13 +303,23 @@ export class Zombie {
     }
 
     // ---- animation ----
-    if (emerging) this._play('Crawl');
-    else if (this.atkPhase < 0 && this.hurtT <= 0) this._play(moving ? this._moveClip() : 'Idle');
+    if (emerging) {
+      // clawing out of the ground: slow gait while we rise
+      this._play(this.cfg.walk);
+      const act = this.char && this.char.actions[this.cfg.walk];
+      if (act) act.timeScale = 0.6;
+    } else if (this.atkPhase < 0) {
+      const clip = moving ? this._moveClip() : 'Zombie Idle';
+      this._play(clip);
+    }
     const act = this.char && this.char.actions[this.anim];
-    if (act && (this.anim === 'Walk' || this.anim === 'Run')) act.timeScale = THREE.MathUtils.clamp(this.speed / (this.anim === 'Run' ? 4.0 : 1.9), 0.6, 1.7);
+    if (act && this.anim === this.cfg.walk || (act && this.anim === this.cfg.run)) {
+      const gait = this.cfg.gait * (this.cfg.run === this.anim ? 1.3 : 1);
+      act.timeScale = THREE.MathUtils.clamp(this.speed / gait, 0.6, 2.2);
+    }
     const rise = emerging ? (1 - this.spawnT / 0.7) * 1.7 * sc : 0;
     this.group.position.set(this.pos.x, this.pos.y - rise, this.pos.z);
-    this.group.rotation.y = this.yaw;
+    this.group.rotation.set(0, this.yaw, 0);
     if (this.char) {
       const far = this.ctx.camera.position.distanceToSquared(this.pos) > 1600;
       if (far) { this.skip = (this.skip + 1) % 3; this._acc = (this._acc || 0) + dt; if (this.skip === 0) { this.char.mixer.update(this._acc); this._acc = 0; } }

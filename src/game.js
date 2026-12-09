@@ -8,7 +8,7 @@ import { segBox, segSphere } from './effects.js';
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 
 export const MODE_INFO = {
-  tdm:   { obj: 'ELIMINATE THE GREY-ORANGE SQUAD' },
+  tdm:   { obj: 'ELIMINATE THE ORANGE SQUAD' },
   ffa:   { obj: 'FREE FOR ALL · FIRST TO 15 KILLS' },
   dom:   { obj: 'DOMINATION · HOLD ZONES TO 150' },
   train: { obj: 'TRAINING RANGE · TARGETS RESPAWN' },
@@ -83,7 +83,7 @@ export class Game {
     else if (mode === 'train') { this._spawnTraining(); }
     else if (mode === 'zom') { this._spawnZombieMode(); }
     else {
-      // ---- enemies (grey-orange) ----
+      // ---- enemies (orange squad) ----
     const mk = (team, x, y, z, name, pts) => {
       const b = new Bot(this.ctx, team, x, y, z, name);
       b.patrolPts = pts;
@@ -159,11 +159,16 @@ export class Game {
     const q = [];
     const brutes = n >= 4 ? Math.floor((n - 1) / 3) : 0;
     for (let i = 0; i < brutes; i++) q.push('brute');
+    const heavies = n >= 3 ? Math.min(3, Math.floor((n - 1) / 2)) : 0;
+    for (let i = 0; i < heavies; i++) q.push('heavy');
     const runnerW = n >= 2 ? Math.min(0.45, 0.15 + 0.03 * n) : 0;
     const lurchW = n >= 4 ? Math.min(0.3, 0.1 + 0.02 * n) : 0;
+    const huskW = n >= 2 ? 0.2 : 0;
     while (q.length < total) {
       const r = Math.random();
-      q.push(r < runnerW ? 'runner' : r < runnerW + lurchW ? 'lurcher' : 'walker');
+      q.push(r < runnerW ? 'runner'
+        : r < runnerW + lurchW ? 'lurcher'
+        : r < runnerW + lurchW + huskW ? 'husk' : 'walker');
     }
     for (let i = q.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [q[i], q[j]] = [q[j], q[i]]; }
     this.waveQueue = q;
@@ -410,9 +415,9 @@ export class Game {
       dom.endOverlay.classList.add('lost');
       dom.endBadge.textContent = this.mode === 'ffa' ? `${this._ffaLostTo || 'A rival'} took the crown` : this.mode === 'dom' ? 'Zones lost' : 'You were eliminated';
       dom.endTitle.textContent = 'ROUND LOST';
-      dom.endSub.textContent = this.mode === 'dom' ? `${this.domScore.foe} — ${this.domScore.you}: the grey-orange squad holds the rim`
-        : this.mode === 'ffa' ? `${this._ffaLostTo ? 'Better luck next drop' : 'The grey-orange squad holds the rim'}`
-        : 'The grey-orange squad holds the rim';
+      dom.endSub.textContent = this.mode === 'dom' ? `${this.domScore.foe} — ${this.domScore.you}: the orange squad holds the rim`
+        : this.mode === 'ffa' ? `${this._ffaLostTo ? 'Better luck next drop' : 'The orange squad holds the rim'}`
+        : 'The orange squad holds the rim';
       this.ctx.audio.loseSting();
     }
     if (this.mode === 'zom') {

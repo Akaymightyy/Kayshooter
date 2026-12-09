@@ -20,14 +20,32 @@ export const TEAMS = {
 
 const flameGeo = new THREE.ConeGeometry(0.09, 0.6, 8, 1, true);
 
+// Enemy archetypes — same rig, different tint, size and stats for visual variety.
+const ROLES = {
+  grunt: { armor: 0xc45a1e, hp: 1.0,  speed: 1.0,  scale: 1.0 },
+  heavy: { armor: 0x8e1d1d, hp: 1.4,  speed: 0.88, scale: 1.08 },
+  scout: { armor: 0xc7a91e, hp: 0.72, speed: 1.28, scale: 0.94 },
+};
+
 function buildBot(teamKey, name) {
   const T = TEAMS[teamKey];
   const group = new THREE.Group();
   const n = +name.split('-')[1] || 1;
-  const who = teamKey === 'ally' ? 'soldier' : n % 2 ? 'enemy' : 'hazmat';
+  const isEnemy = teamKey === 'enemy';
+  const roleKey = isEnemy ? ['grunt', 'heavy', 'scout'][(n - 1) % 3] : 'grunt';
+  const role = ROLES[roleKey];
+  const who = teamKey === 'ally' ? 'soldier' : (n % 3 === 0 ? 'hazmat' : 'enemy');
   const gun = WEAPONS[[0, 1, 2, 0, 3][(n - 1) % 5]];
   const char = makeCharacter(who, gun.char);
-  if (char) group.add(char.model);
+  if (char) {
+    // tint the body armor per archetype so enemies read differently at a glance
+    for (const key of ['Enemy_Red', 'Hazmat_Main']) {
+      const m = char.mats[key];
+      if (m && m.color) { m.color.setHex(role.armor); m.color.offsetHSL(0, 0.08, 0.02); }
+    }
+    if (isEnemy) group.scale.setScalar(role.scale);
+    group.add(char.model);
+  }
 
   // team marker above the head
   const mark = new THREE.Mesh(new THREE.OctahedronGeometry(0.09),
@@ -57,7 +75,7 @@ function buildBot(teamKey, name) {
   group.add(shadow, ring);
   mark.visible = false; // no floating gem over the head
   const gunId = teamKey === 'enemy' && gun.id === 'rifle' ? 'ak' : gun.id;
-  return { group, char, flames, mark, ring, shadow, gunId };
+  return { group, char, flames, mark, ring, shadow, gunId, role, roleKey };
 }
 
 const _ray = new THREE.Raycaster();
@@ -70,7 +88,6 @@ export class Bot {
     this.team = teamKey;
     this.T = TEAMS[teamKey];
     this.name = name;
-    this.hp = teamKey === 'enemy' ? CONFIG.BOT_HP : CONFIG.ALLY_HP;
     this.alive = true;
     this.pos = V3(x, y, z);
     this.vel = V3(0, 0, 0);
@@ -91,7 +108,7 @@ export class Bot {
     this.fuel = 4;
     this.thrusting = false;
     this.walkPhase = Math.random() * 10;
-    this.speed = 3.4 + Math.random() * 0.8;
+    this.staggerT = 0;
     this.isPusher = false;
     this.pushPath = null;
     this.pushIdx = 0;
@@ -116,6 +133,10 @@ export class Bot {
     const built = buildBot(teamKey, name);
     this.group = built.group;
     this.char = built.char;
+    this.role = built.role; this.roleKey = built.roleKey;
+    this.speedMul = built.role.speed;
+    this.speed = (3.4 + Math.random() * 0.8) * this.speedMul;
+    this.hp = Math.round((teamKey === 'enemy' ? CONFIG.BOT_HP : CONFIG.ALLY_HP) * built.role.hp);
     this.flames = built.flames;
     this.mark = built.mark;
     this.ring = built.ring;
@@ -143,6 +164,13 @@ export class Bot {
     this.hp -= dmg;
     this.hurtT = 1.5;
     this.ctx.fx.impact(hitPos, V3(0, 0.4, 0.9).normalize(), this.T.accent);
+    // heavy hits stagger: flinch animation + shove, brief fire pause
+    if (this.hp > 0 && dmg >= 24 && Math.random() < 0.5) {
+      const a = this.char?.actions.HitReact;
+      if (a) { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = false; this.staggerT = 0.4; this._play('HitReact'); }
+      if (kickDir) { this.vel.x += kickDir.x * 1.4; this.vel.z += kickDir.z * 1.4; }
+      this.reactT = Math.max(this.reactT, 0.3);
+    }
     if (this.hp <= 0) this.die(fromPlayer, kickDir, killer);
   }
 
@@ -402,10 +430,15 @@ export class Bot {
   _animate(dt, moving) {
     this.group.position.copy(this.pos);
     this.group.rotation.y = this.yaw;
-    this._play(moving ? (this.target ? 'Run_Shoot' : 'Run_Gun') : (this.target ? 'Idle_Shoot' : 'Idle'));
-    // sync the run cycle to real ground speed so feet don't skate
-    const act = this.char?.actions[this.anim];
-    if (act) act.timeScale = moving ? THREE.MathUtils.clamp(Math.hypot(this.vel.x, this.vel.z) / 3.4, 0.7, 1.5) : 1;
+    if (this.staggerT > 0) {
+      // mid-flinch: hold the HitReact pose, skip the normal locomotion clip
+      this.staggerT -= dt;
+    } else {
+      this._play(moving ? (this.target ? 'Run_Shoot' : 'Run_Gun') : (this.target ? 'Idle_Shoot' : 'Idle'));
+      // sync the run cycle to real ground speed so feet don't skate
+      const act = this.char?.actions[this.anim];
+      if (act) act.timeScale = moving ? THREE.MathUtils.clamp(Math.hypot(this.vel.x, this.vel.z) / 3.4, 0.7, 1.5) : 1;
+    }
     this.char?.mixer.update(dt);
     this.char?.headBone?.scale.setScalar(0.72);
     // footsteps

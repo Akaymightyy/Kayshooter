@@ -22,7 +22,7 @@ export class Hud {
       </div>
       <div class="h-tc">
         <div class="pill"><span id="hEnWrap">HOSTILES <b id="hEn">5</b></span><span class="tm" id="hTime">0:00</span><span>KILLS <b id="hKills">0</b></span></div>
-        <div class="obj" id="hObj">OBJECTIVE · ELIMINATE THE GREY-ORANGE SQUAD</div>
+        <div class="obj" id="hObj">OBJECTIVE · ELIMINATE THE ORANGE SQUAD</div>
         <div class="dombar" id="domBar" hidden>
           <span class="dz" id="dzA">A</span><span class="dz" id="dzB">B</span><span class="dz" id="dzC">C</span>
           <b class="ds you" id="dsYou">0</b><i>—</i><b class="ds foe" id="dsFoe">0</b>
@@ -104,7 +104,7 @@ export class Hud {
       e.domBar.hidden = true;
     } else {
       e.enWrap.innerHTML = 'HOSTILES <b>6</b>';
-      e.obj.textContent = 'OBJECTIVE · ELIMINATE THE GREY-ORANGE SQUAD';
+      e.obj.textContent = 'OBJECTIVE · ELIMINATE THE ORANGE SQUAD';
       e.domBar.hidden = true;
     }
   }

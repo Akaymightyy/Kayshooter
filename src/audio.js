@@ -1,13 +1,22 @@
-// WebAudio sound engine: real recorded gunshots (CC0, see CREDITS.md) + synthesized handling/impact sounds.
-const SAMPLE_FILES = ['rifle_1', 'rifle_2', 'rifle_far', 'ak_1', 'ak_far', 'smg_1', 'smg_2', 'smg_far',
-  'shotgun_1', 'shotgun_2', 'shotgun_far', 'sniper_1', 'sniper_2', 'sniper_far', 'pistol_1', 'pistol_2', 'pistol_far'];
+// WebAudio sound engine: real recorded gunshots (The Free Firearm Sound Library, CC0, see CREDITS.md)
+// + synthesized handling/impact sounds. Near shots = player, far/mid shots = enemies & distance.
+const GUN_FILES = {
+  rifle_a: 'guns/rifle_a.mp3', rifle_b: 'guns/rifle_b.mp3',
+  rifle_far: 'guns/rifle_far.mp3', rifle_far_b: 'guns/rifle_far_b.mp3',
+  ak_a: 'guns/ak_a.mp3', ak_far: 'guns/ak_far.mp3',
+  smg_a: 'guns/smg_a.mp3', smg_b: 'guns/smg_b.mp3', smg_far: 'guns/smg_far.mp3',
+  shotgun_a: 'guns/shotgun_a.mp3', shotgun_b: 'guns/shotgun_b.mp3', shotgun_far: 'guns/shotgun_far.mp3',
+  sniper_a: 'guns/sniper_a.mp3', sniper_b: 'guns/sniper_b.mp3', sniper_far: 'guns/sniper_far.mp3',
+  pistol_a: 'guns/pistol_a.mp3', pistol_b: 'guns/pistol_b.mp3', pistol_far: 'guns/pistol_far.mp3',
+  heavy_a: 'guns/heavy_a.mp3', heavy_far: 'guns/heavy_far.mp3',
+};
 const GUN_SAMPLES = {
-  rifle: { near: ['rifle_1', 'rifle_2'], far: 'rifle_far', gain: 0.85 },
-  ak: { near: ['ak_1'], far: 'ak_far', gain: 0.85 },
-  smg: { near: ['smg_1', 'smg_2'], far: 'smg_far', gain: 0.9 },
-  shotgun: { near: ['shotgun_1', 'shotgun_2'], far: 'shotgun_far', gain: 0.9 },
-  sniper: { near: ['sniper_1', 'sniper_2'], far: 'sniper_far', gain: 0.85 },
-  pistol: { near: ['pistol_1', 'pistol_2'], far: 'pistol_far', gain: 0.95 },
+  rifle: { near: ['rifle_a', 'rifle_b'], far: ['rifle_far', 'rifle_far_b'], gain: 0.72 },
+  ak: { near: ['ak_a'], far: ['ak_far'], gain: 0.72 },
+  smg: { near: ['smg_a', 'smg_b'], far: ['smg_far'], gain: 0.66 },
+  shotgun: { near: ['shotgun_a', 'shotgun_b'], far: ['shotgun_far'], gain: 0.78 },
+  sniper: { near: ['sniper_a', 'sniper_b'], far: ['sniper_far'], gain: 0.78 },
+  pistol: { near: ['pistol_a', 'pistol_b'], far: ['pistol_far'], gain: 0.72 },
 };
 
 // extra recordings (reloads, flesh hits, cannon bang) — key: file
@@ -71,7 +80,7 @@ export class SoundEngine {
   async _loadSamples() {
     this.buffers = {};
     const base = import.meta.env.BASE_URL + 'audio/';
-    const files = [...SAMPLE_FILES.map((n) => [n, n + '.mp3']), ...Object.entries(EXTRA_FILES)];
+    const files = [...Object.entries(GUN_FILES), ...Object.entries(EXTRA_FILES)];
     await Promise.all(files.map(async ([n, file]) => {
       try {
         const r = await fetch(base + file);
@@ -102,22 +111,32 @@ export class SoundEngine {
     return true;
   }
 
-  /** Real recorded gunshot. far=true uses the distant recording (for bots). */
+  /** Real recorded gunshot, layered: near/mid recording + sub body + crack.
+   *  far=true uses the mid-distance recording (for bots and distant fire). */
   gun(id, { pan = 0, vol = 1, far = false } = {}) {
     if (!this.enabled) return;
     if (id === 'rocket') return this.rocketLaunch(vol, pan);
     const set = GUN_SAMPLES[id] || GUN_SAMPLES.rifle;
-    const name = far ? set.far : set.near[(Math.random() * set.near.length) | 0];
-    const ok = this._play(name, { vol: set.gain * vol, pan, rate: 0.97 + Math.random() * 0.06,
-      wet: far ? 0.3 : 0.18, echo: far ? 0.22 : 0.12 });
-    if (!ok) this.plasma(pan); // samples still decoding
+    const pick = (arr) => arr[(Math.random() * arr.length) | 0];
+    const name = far ? pick(set.far) : pick(set.near);
+    const ok = this._play(name, { vol: set.gain * vol, pan, rate: 0.96 + Math.random() * 0.08,
+      wet: far ? 0.3 : 0.14, echo: far ? 0.26 : 0.1 });
+    if (!ok) return this.plasma(pan); // samples still decoding
+    if (!far) {
+      // chest-punch body under the player's own shots + a whisper of crack
+      this._tone(0.14, { type: 'sine', f0: 68, f1: 30, gain: 0.3 * vol, pan });
+      this._noise(0.04, { type: 'highpass', freq: 3400, gain: 0.09 * vol, pan });
+    } else {
+      // distant low rumble so far fire feels around you, not in your face
+      this._tone(0.3, { type: 'sine', f0: 55, f1: 26, gain: 0.12 * vol, pan });
+    }
   }
 
   rocketLaunch(vol = 1, pan = 0) {
+    this._play('heavy_a', { vol: 0.9 * vol, pan, rate: 0.55, lp: 2500, dur: 1.4, wet: 0.25, echo: 0.15 });
     this._noise(0.9, { type: 'bandpass', freq: 700, q: 0.5, gain: 0.45 * vol, pan });
     this._noise(0.35, { type: 'lowpass', freq: 500, gain: 0.6 * vol, pan });
     this._tone(0.5, { type: 'sine', f0: 110, f1: 35, gain: 0.6 * vol, pan });
-    this._play('shotgun_1', { vol: 0.8 * vol, pan, rate: 0.55, lp: 2500, dur: 1.4, wet: 0.25 });
   }
 
   /** Real reload recording; falls back to the synthesized clicks until it has loaded. */
@@ -146,10 +165,10 @@ export class SoundEngine {
   explosion(vol = 1) {
     const v = Math.min(1.3, vol);
     this._play('boom_1', { vol: 0.9 * v, wet: 0.3, echo: 0.2 }); // real cannon bang underneath
-    const ok = this._play('shotgun_1', { vol: 1.0 * v, rate: 0.3, lp: 1800, dur: 3.2, wet: 0.35, echo: 0.25 });
+    const ok = this._play('heavy_a', { vol: 1.0 * v, rate: 0.35, lp: 1800, dur: 3.2, wet: 0.35, echo: 0.25 });
     if (ok) {
-      this._play('sniper_1', { vol: 0.8 * v, rate: 0.42, lp: 2600, at: 0.02, dur: 2.6, wet: 0.3 });
-      this._play('shotgun_2', { vol: 0.45 * v, rate: 0.8, at: 0.01, dur: 1.2, wet: 0.2 });
+      this._play('heavy_far', { vol: 0.8 * v, rate: 0.5, lp: 1400, at: 0.02, dur: 2.8, wet: 0.3 });
+      this._play('sniper_far', { vol: 0.5 * v, rate: 0.42, lp: 2000, at: 0.03, dur: 2.4, wet: 0.3 });
       this._tone(1.3, { type: 'sine', f0: 70, f1: 24, gain: 0.75 * v });
       this._noise(2.2, { type: 'lowpass', freq: 420, gain: 0.5 * v });
       for (let i = 0; i < 14; i++) {
