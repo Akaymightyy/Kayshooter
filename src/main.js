@@ -206,7 +206,30 @@ window.addEventListener('resize', () => {
   vmCamera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
   composer.setSize(window.innerWidth, window.innerHeight);
+  composer.setPixelRatio && composer.setPixelRatio(renderer.getPixelRatio());
 });
+
+// ---------------- automatic quality (keeps phones smooth) ----------------
+const maxPR = Math.min(window.devicePixelRatio, isTouch ? 1.5 : 1.75);
+const minPR = isTouch ? 0.6 : 0.8;
+let curPR = maxPR, adaptT = 0, adaptN = 0, adaptCalm = 0;
+function setRes(pr) {
+  curPR = pr;
+  renderer.setPixelRatio(pr);
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  composer.setPixelRatio && composer.setPixelRatio(pr);
+  composer.setSize(window.innerWidth, window.innerHeight);
+}
+function adaptQuality(rawDt) {
+  if (game.state !== 'live' || rawDt > 0.25) { adaptT = 0; adaptN = 0; return; } // ignore tab-switch hitches
+  adaptT += rawDt; adaptN++;
+  if (adaptT < 2) return;
+  const fps = adaptN / adaptT;
+  adaptT = 0; adaptN = 0;
+  if (fps < 40 && curPR > minPR) { setRes(Math.max(minPR, curPR - 0.2)); adaptCalm = 0; }
+  else if (fps > 57 && curPR < maxPR) { if (++adaptCalm >= 3) { setRes(Math.min(maxPR, curPR + 0.1)); adaptCalm = 0; } }
+  else adaptCalm = 0;
+}
 
 // ---------------- demo (cinematic orbit for screenshots) ----------------
 let demoAngle = 0;
@@ -219,7 +242,9 @@ let frameFails = 0;
 function loop() {
   requestAnimationFrame(loop);
   try {
-    let dt = Math.min(clock.getDelta(), 0.033);
+    const rawDt = clock.getDelta();
+    let dt = Math.min(rawDt, 0.033);
+    adaptQuality(rawDt);
 
     gamepad.update(dt);
 

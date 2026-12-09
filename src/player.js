@@ -573,16 +573,24 @@ export class Player {
     let py = -0.22 * hip - ((size ? size.y : 0.15) * 0.55 + 0.04) * this.adsK - this.switchT * 0.9 + bobY * hip + this.swayY * 0.6 - this.landDip * 0.5 + (this.grounded ? 0 : THREE.MathUtils.clamp(-this.vel.y * 0.006, -0.05, 0.05));
     let pz = -0.55 + this.recoil * 0.055;
     let rx = this.recoil * 0.1 + this.swayY * 0.5;
-    let ry = (0.04 - this.swayX * 0.8) * hip;
+    let ry = (0.04 - this.swayX * 0.8 + this.recoil * 0.02 * Math.sin(this.walkCycle * 0.37 + this.wi)) * hip;
     let rz = 0;
 
-    // reload anim
+    // reload anim: tilt and lower, mag out, mag in, then a snap forward to charge
     if (this.reloadT >= 0) {
-      const k = this.reloadT / this.weapon.reload;
-      const pull = Math.sin(Math.min(1, k * 1.25) * Math.PI);
-      rx -= pull * 0.5;
-      py -= pull * 0.08;
-      rz += pull * 0.55;
+      const k = Math.min(1, this.reloadT / this.weapon.reload);
+      const ss = THREE.MathUtils.smoothstep;
+      const down = ss(k, 0, 0.22) - ss(k, 0.78, 0.95);   // gun drops away and tilts
+      const magOut = Math.sin(ss(k, 0.2, 0.45) * Math.PI);  // yank down
+      const magIn = Math.sin(ss(k, 0.5, 0.72) * Math.PI);   // push up
+      const charge = Math.sin(ss(k, 0.82, 0.97) * Math.PI); // pull-back snap
+      rx -= down * 0.45;
+      rz += down * 0.5;
+      py -= down * 0.07 + magOut * 0.02 - magIn * 0.015;
+      px -= down * 0.03;
+      pz += charge * 0.04 - magIn * 0.012;
+      ry += magOut * 0.05 - magIn * 0.04;
+      rx += charge * 0.08;
     } else if (this.inspectT >= 0) {
       const k = this.inspectT / 1.5;
       const flip = THREE.MathUtils.smoothstep(k, 0.05, 0.55) - THREE.MathUtils.smoothstep(k, 0.6, 1.0);
