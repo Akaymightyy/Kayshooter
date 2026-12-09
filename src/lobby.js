@@ -43,7 +43,7 @@ export function renderProfile() {
 }
 
 const MODES = [
-  { id: 'tdm', name: 'Team Elimination', desc: '5v5 · wipe the enemy squad', ready: true },
+  { id: 'tdm', name: 'Team Elimination', desc: 'You + 2 mates vs 6 · wipe the enemy squad', ready: true },
   { id: 'ffa', name: 'Free For All', desc: '8 operators · first to 15', ready: true },
   { id: 'dom', name: 'Domination', desc: 'Hold zones A · B · C to 150', ready: true },
   { id: 'train', name: 'Training Ground', desc: 'Range, respawning targets', ready: true },

@@ -150,9 +150,9 @@ export class BoltSystem {
 
     this.meshes = {
       player: new THREE.InstancedMesh(geo,
-        new THREE.MeshBasicMaterial({ color: 0xff5fc4, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }), this.cap),
+        new THREE.MeshBasicMaterial({ color: 0xffe2a0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }), this.cap),
       ally: new THREE.InstancedMesh(geo,
-        new THREE.MeshBasicMaterial({ color: 0xc98fd8, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }), this.cap),
+        new THREE.MeshBasicMaterial({ color: 0xfff0c8, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }), this.cap),
       enemy: new THREE.InstancedMesh(geo,
         new THREE.MeshBasicMaterial({ color: 0xffa63d, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }), this.cap),
     };
@@ -221,7 +221,7 @@ export class BoltSystem {
         d.position.set(p0.x, p0.y, p0.z);
         d.lookAt(p0.x + b.dir.x, p0.y + b.dir.y, p0.z + b.dir.z);
         if (b.rocket) d.scale.set(3, 3, 0.9);
-        else d.scale.set(0.45, 0.45, b.team === 'player' ? 1.35 : 1.1);
+        else d.scale.set(0.3, 0.3, 1.4);
         d.updateMatrix();
         mesh.setMatrixAt(idx, d.matrix);
         mesh.count++;

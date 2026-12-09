@@ -21,5 +21,7 @@ Gunshot recordings come from **The Free Firearm Sound Library** by **Ben Jaszcza
 https://github.com/buddingmonkey/FreeFirearmsSFXLibrary. Single shots were cut, level-matched and
 encoded to MP3 for the web. Guns used: AR-15 (rifle), AK-47 (enemy rifle), PPSh (SMG),
 Benelli Nova (shotgun), Mosin Nagant (sniper), Walther PPQ (pistol). Explosions are the shotgun and
-sniper recordings pitched down and layered with synthesized sub-bass and debris. Reload, dry-fire
-and grenade-pin sounds are synthesized in code.
+sniper recordings pitched down and layered with synthesized sub-bass and debris. Reload recordings, body-hit sounds and the cannon bang
+(`reload-*`, `impact-flesh-*`, `boom-1`) are CC0 clips from OpenGameArt (springyspringo, zer0sol, Kenney, qubodup and others), taken from
+https://github.com/atlesque/mbp-scrum-city and https://github.com/mrellcrane/smokeem, which list each original author in their sound credits.
+Dry-fire and grenade-pin sounds are synthesized in code.

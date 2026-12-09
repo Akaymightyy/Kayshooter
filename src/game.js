@@ -414,7 +414,7 @@ export class Game {
       const dmg = bolt.team === 'enemy' ? CONFIG.LASER_DMG_BOT : (hit.head ? (bolt.headDmg ?? CONFIG.BOLT_DMG_HEAD) : (bolt.dmg ?? CONFIG.BOLT_DMG_BODY));
       const byPlayer = bolt.team === 'player';
       fx.impact(hit.point, hit.normal, hit.bot.T.accent);
-      audio.impactSizzle(pan, vol);
+      audio.flesh(pan, vol);
       if (byPlayer) this.flashCrosshair(hit.head ? 'kill' : 'hit');
       hit.bot.takeDamage(dmg, hit.point, byPlayer, hit.head, null, bolt.shooter);
       return;
