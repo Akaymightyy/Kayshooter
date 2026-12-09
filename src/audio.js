@@ -161,6 +161,64 @@ export class SoundEngine {
     this._noise(1.1, { type: 'lowpass', freq: 900, gain: 0.65 * vol });
   }
 
+  /** Synthesized zombie groan (formant-filtered sawtooth + breath). pitch<1 = bigger zombie. */
+  zombieGroan(pan = 0, vol = 1, pitch = 1) {
+    if (!this.enabled) return;
+    const c = this.ctx, t0 = this.now(), dur = 0.9 + Math.random() * 0.7;
+    const o = c.createOscillator(); o.type = 'sawtooth';
+    o.frequency.setValueAtTime(105 * pitch * (0.9 + Math.random() * 0.2), t0);
+    o.frequency.linearRampToValueAtTime(62 * pitch, t0 + dur);
+    const lfo = c.createOscillator(); lfo.frequency.value = 5 + Math.random() * 3;
+    const lg = c.createGain(); lg.gain.value = 7 * pitch; lfo.connect(lg); lg.connect(o.frequency);
+    const out = c.createGain();
+    out.gain.setValueAtTime(0.0001, t0);
+    out.gain.exponentialRampToValueAtTime(0.5 * vol, t0 + 0.18);
+    out.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    const formant = (f0, f1, q, g) => {
+      const f = c.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = q;
+      f.frequency.setValueAtTime(f0, t0); f.frequency.linearRampToValueAtTime(f1, t0 + dur);
+      const gn = c.createGain(); gn.gain.value = g; o.connect(f); f.connect(gn); gn.connect(out);
+    };
+    formant(520, 320, 5, 1.0); formant(1050, 700, 6, 0.55); formant(2300, 1500, 8, 0.2);
+    const n = c.createBufferSource(); n.buffer = this.noiseBuffer; n.loop = true;
+    const nf = c.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = 900; nf.Q.value = 1.2;
+    const ng = c.createGain(); ng.gain.value = 0.3; n.connect(nf); nf.connect(ng); ng.connect(out);
+    let end = out;
+    if (pan && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = pan; out.connect(p); end = p; }
+    end.connect(this.master);
+    if (this.reverb) { const r = c.createGain(); r.gain.value = 0.25; end.connect(r); r.connect(this.reverb); }
+    o.start(t0); lfo.start(t0); n.start(t0);
+    const stop = t0 + dur + 0.1;
+    o.stop(stop); lfo.stop(stop); n.stop(stop);
+  }
+  zombieDie(pan = 0, vol = 1, pitch = 1) { this.zombieGroan(pan, vol * 1.1, pitch * 0.78); }
+  zombieAttack(pan = 0, vol = 1) {
+    this._noise(0.18, { type: 'bandpass', freq: 700, q: 1, gain: 0.2 * vol, pan });
+    this._tone(0.14, { type: 'sawtooth', f0: 170, f1: 80, gain: 0.1 * vol, pan });
+  }
+  /** Low brass-like horn for the start of a wave. */
+  waveHorn() {
+    this._tone(1.8, { type: 'sawtooth', f0: 52, f1: 78, gain: 0.32 });
+    this._tone(1.8, { type: 'sawtooth', f0: 78.5, f1: 117, gain: 0.2 });
+    this._noise(1.4, { type: 'lowpass', freq: 260, gain: 0.25 });
+  }
+  /** Looping dread bed for zombie nights. */
+  horrorBed(on) {
+    if (!this.enabled) return;
+    if (!this._bed) {
+      const c = this.ctx, g = c.createGain(); g.gain.value = 0; g.connect(this.master);
+      const mk = (f) => { const o = c.createOscillator(); o.type = 'sine'; o.frequency.value = f; const og = c.createGain(); og.gain.value = 0.5; o.connect(og); og.connect(g); o.start(); };
+      mk(43); mk(46.5); mk(86);
+      const n = c.createBufferSource(); n.buffer = this.noiseBuffer; n.loop = true;
+      const nf = c.createBiquadFilter(); nf.type = 'lowpass'; nf.frequency.value = 180;
+      const ng = c.createGain(); ng.gain.value = 0.7; n.connect(nf); nf.connect(ng); ng.connect(g); n.start();
+      this._bed = g;
+    }
+    const t = this.now();
+    this._bed.gain.cancelScheduledValues(t);
+    this._bed.gain.setTargetAtTime(on ? 0.16 : 0, t, 0.8);
+  }
+
   resume() { if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume(); }
 
   now() { return this.ctx.currentTime; }

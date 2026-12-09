@@ -104,6 +104,7 @@ export class World {
     halo.scale.set(150, 150, 1);
     halo.position.copy(this.sunDir).multiplyScalar(820);
     this.scene.add(halo);
+    this.sunHalo = halo;
 
     // environment map for PBR reflections (chrome rifle, glass, shuttles)
     const pmrem = new THREE.PMREMGenerator(renderer);
@@ -144,6 +145,35 @@ export class World {
 
     const hemi = new THREE.HemisphereLight(0xbfdfff, 0xc9a580, 0.7); // lower fill = deeper shadows
     this.scene.add(hemi);
+    this.hemi = hemi;
+  }
+
+  /** Blood-red dusk for Zombie Survival (on) / normal daylight (off). */
+  setZombieNight(on) {
+    const u = this.skyDome.material.uniforms, fog = this.scene.fog;
+    if (!this._day) {
+      this._day = {
+        top: u.top.value.clone(), horizon: u.horizon.value.clone(), fog: fog.color.clone(), fogD: fog.density,
+        sun: this.sun.color.clone(), sunI: this.sun.intensity, hemiI: this.hemi.intensity,
+        env: this.scene.environmentIntensity ?? 1, halo: this.sunHalo.material.color.clone(),
+      };
+    }
+    const d = this._day;
+    if (on) {
+      u.top.value.set(0x06030a); u.horizon.value.set(0x4a120d);
+      fog.color.set(0x2a0e0c); fog.density = 0.0046;
+      this.sun.color.set(0xff6a3c); this.sun.intensity = 0.8;
+      this.hemi.intensity = 0.16;
+      this.scene.environmentIntensity = 0.14;
+      this.sunHalo.material.color.set(0xff3a1a);
+    } else {
+      u.top.value.copy(d.top); u.horizon.value.copy(d.horizon);
+      fog.color.copy(d.fog); fog.density = d.fogD;
+      this.sun.color.copy(d.sun); this.sun.intensity = d.sunI;
+      this.hemi.intensity = d.hemiI;
+      this.scene.environmentIntensity = d.env;
+      this.sunHalo.material.color.copy(d.halo);
+    }
   }
 
   // ---------- canyon ----------

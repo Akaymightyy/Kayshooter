@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { CONFIG, COLORS } from './config.js';
 import { Bot } from './bots.js';
+import { Zombie } from './zombies.js';
+import { WEAPONS } from './weapons.js';
 import { segBox, segSphere } from './effects.js';
 
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -10,8 +12,17 @@ export const MODE_INFO = {
   ffa:   { obj: 'FREE FOR ALL · FIRST TO 15 KILLS' },
   dom:   { obj: 'DOMINATION · HOLD ZONES TO 150' },
   train: { obj: 'TRAINING RANGE · TARGETS RESPAWN' },
+  zom:   { obj: 'ZOMBIE SURVIVAL · HOLD OUT 10 WAVES' },
 };
 
+// where the horde can crawl out of (validated against the world at spawn time)
+const ZOM_SPAWNS = [
+  [54, 0, -36], [54, 0, -18], [54, 0, 0], [54, 0, 18], [54, 0, 36],
+  [-54, 0, -36], [-54, 0, -18], [-54, 0, 0], [-54, 0, 18], [-54, 0, 36],
+  [-42, 0, 40], [-21, 0, 40], [0, 0, 40], [21, 0, 40], [42, 0, 40],
+  [0, 0, -40], [21, 0, -40], [42, 0, -40],
+  [34, 0, 22], [-40, 0, 28], [24, 0, -30], [38, 5, -12], [8, 4.2, 41],
+];
 export class Game {
   constructor(ctx) {
     this.ctx = ctx; // { scene, camera, world, fx, audio, player, dom, renderer }
@@ -23,6 +34,9 @@ export class Game {
     this.demoMode = new URLSearchParams(location.search).has('demo');
     this.zones = [];
     this.respawnQueue = [];
+    this.waveQueue = [];
+    this.wave = 0;
+    this.zomKills = 0;
     this.domScore = { you: 0, foe: 0 };
 
     this.bots = [];
@@ -50,6 +64,8 @@ export class Game {
     this.roundKills = 0;
     this.domScore = { you: 0, foe: 0 };
     this.respawnQueue = [];
+    this.waveQueue = [];
+    this._night(mode === 'zom');
     if (this.ctx.missions) this.ctx.missions.resetRound();
 
     // clear old bots + any domination dressing
@@ -65,6 +81,7 @@ export class Game {
 
     if (mode === 'ffa') { this._spawnFFA(); }
     else if (mode === 'train') { this._spawnTraining(); }
+    else if (mode === 'zom') { this._spawnZombieMode(); }
     else {
       // ---- enemies (grey-orange) ----
     const mk = (team, x, y, z, name, pts) => {
@@ -97,6 +114,110 @@ export class Game {
     setTimeout(() => { if (this.state === 'live') this.ctx.world.openHangarDoor(); }, 600);
 
     this.ctx.dom.crosshair.classList.add('on');
+  }
+
+  // ---- zombie survival ----
+  _night(on) {
+    const { world, audio, camera } = this.ctx;
+    world.setZombieNight(on);
+    audio.horrorBed(on);
+    if (!this.flash) {
+      this.flash = new THREE.SpotLight(0xfff1d6, 0, 70, 0.5, 0.55, 2);
+      this.flash.position.set(0.12, -0.12, 0);
+      this.flash.target.position.set(0, 0, -6);
+      camera.add(this.flash, this.flash.target);
+    }
+    this.flash.intensity = on ? 320 : 0;
+  }
+
+  _spawnZombieMode() {
+    this.wave = 0; this.zomKills = 0; this.zSeq = 0; this.spawnT = 0; this.waveT = 5; this._clearing = false;
+    this.zomMsg = 'GET READY';
+    this.pusher1 = this.pusher2 = null;
+    this.pushersStarted = true;
+    this._spawnAlly();
+    window.dispatchEvent(new CustomEvent('ks-banner', { detail: { title: 'ZOMBIE SURVIVAL', sub: 'Hold out for 10 waves' } }));
+  }
+
+  _spawnAlly() {
+    const a = new Bot(this.ctx, 'ally', -14, 0, 10, 'A-1');
+    a.patrolPts = [V3(-14, 0, 10), V3(-9, 0, 15)];
+    this.bots.push(a);
+  }
+
+  zombiesAlive() {
+    let n = 0;
+    for (const b of this.bots) if (b.alive && b.isZombie) n++;
+    return n;
+  }
+
+  zombiesLeft() { return this.zombiesAlive() + (this.waveQueue ? this.waveQueue.length : 0); }
+
+  _nextWave() {
+    const n = ++this.wave;
+    const total = 6 + n * 3;
+    const q = [];
+    const brutes = n >= 4 ? Math.floor((n - 1) / 3) : 0;
+    for (let i = 0; i < brutes; i++) q.push('brute');
+    const runnerW = n >= 2 ? Math.min(0.45, 0.15 + 0.03 * n) : 0;
+    const lurchW = n >= 4 ? Math.min(0.3, 0.1 + 0.02 * n) : 0;
+    while (q.length < total) {
+      const r = Math.random();
+      q.push(r < runnerW ? 'runner' : r < runnerW + lurchW ? 'lurcher' : 'walker');
+    }
+    for (let i = q.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [q[i], q[j]] = [q[j], q[i]]; }
+    this.waveQueue = q;
+    this.spawnT = 1.2;
+    this._clearing = false;
+
+    const p = this.ctx.player;
+    if (n > 1 && p.alive) { // supply drop between waves
+      p.hp = Math.min(CONFIG.PLAYER_HP, p.hp + 35);
+      p.mags = WEAPONS.map((w) => w.mag);
+      p.ammo = p.mags[p.wi];
+      p.grenades = Math.min(CONFIG.GRENADES + 2, p.grenades + 1);
+    }
+    if (!this.bots.some((b) => b.alive && b.team === 'ally')) this._spawnAlly();
+    this.ctx.audio.waveHorn();
+    window.dispatchEvent(new CustomEvent('ks-banner', { detail: {
+      title: n >= 10 ? 'FINAL WAVE' : 'WAVE ' + n, sub: total + ' undead incoming' } }));
+  }
+
+  _spawnOne() {
+    const cap = matchMedia('(pointer: coarse)').matches ? 10 : 16;
+    if (this.zombiesAlive() >= cap) return false;
+    const pp = this.ctx.player.pos, world = this.ctx.world;
+    let spot = null;
+    for (let tries = 0; tries < 14 && !spot; tries++) {
+      const c = ZOM_SPAWNS[(Math.random() * ZOM_SPAWNS.length) | 0];
+      const x = c[0] + (Math.random() - 0.5) * 6, z = c[2] + (Math.random() - 0.5) * 6;
+      const g = world.groundTop(x, z, c[1] + 1);
+      if (g === -Infinity) continue;
+      if (Math.hypot(x - pp.x, z - pp.z) < (tries < 9 ? 20 : 11)) continue;
+      spot = { x, y: g, z };
+    }
+    if (!spot) return false;
+    const z = new Zombie(this.ctx, this.waveQueue.pop(), spot.x, spot.y, spot.z, 'Z-' + (++this.zSeq), this.wave);
+    this.bots.push(z);
+    return true;
+  }
+
+  _updateZombies(dt) {
+    if (this.waveQueue.length) {
+      this.spawnT -= dt;
+      if (this.spawnT <= 0) this.spawnT = this._spawnOne() ? Math.max(0.35, 1.5 - this.wave * 0.1) : 0.5;
+      this.zomMsg = 'WAVE ' + this.wave + '/10';
+    } else if (this.zombiesAlive() === 0) {
+      if (!this._clearing) { this._clearing = true; this.waveT = this.wave === 0 ? 5 : 6; }
+      this.waveT -= dt;
+      this.zomMsg = this.wave === 0 ? 'GET READY' : 'WAVE ' + this.wave + ' CLEARED · NEXT IN ' + Math.max(0, Math.ceil(this.waveT));
+      if (this.waveT <= 0) {
+        if (this.wave >= 10) { this.endRound(true); return; }
+        this._nextWave();
+      }
+    } else {
+      this.zomMsg = 'WAVE ' + this.wave + '/10';
+    }
   }
 
   _spawnFFA() {
@@ -261,6 +382,8 @@ export class Game {
     this._clearZones();
     this._clearBotGrenades();
     this.respawnQueue = [];
+    this.waveQueue = [];
+    this._night(false);
     for (const b of this.bots) this.removeBot(b, true);
     this.bots = [];
     this.ctx.dom.crosshair.classList.remove('on');
@@ -292,6 +415,11 @@ export class Game {
         : 'The grey-orange squad holds the rim';
       this.ctx.audio.loseSting();
     }
+    if (this.mode === 'zom') {
+      dom.endTitle.textContent = won ? 'SURVIVED' : 'OVERRUN';
+      dom.endBadge.textContent = won ? 'Outbreak contained' : 'The horde broke through';
+      dom.endSub.textContent = won ? `10 waves · ${this.zomKills || 0} undead put down` : `Fell on wave ${this.wave} · ${this.zomKills || 0} undead put down`;
+    }
     setTimeout(() => dom.endOverlay.classList.remove('hidden'), won ? 900 : 1400);
   }
 
@@ -303,6 +431,7 @@ export class Game {
     if (this.mode === 'dom') { this._updateDom(dt); if (this.state !== 'live') return; }
     if (this.mode === 'ffa') { this._updateFFA(); if (this.state !== 'live') return; }
     if (this.mode === 'train') this._updateTraining(dt);
+    if (this.mode === 'zom') { this._updateZombies(dt); if (this.state !== 'live') return; }
     const player = this.ctx.player;
 
     // mission zone tracking (hangar bay + sky bridge ends)
@@ -568,6 +697,8 @@ export class Game {
         if (this.ctx.missions && !this.demoMode) this.ctx.missions.onKill(true);
       }
     }
+    if (bot.isZombie) this.zomKills = (this.zomKills || 0) + 1;
+    if (this.mode === 'zom') return; // waves, not squad wipes, decide this mode
     if (this.mode === 'train') {
       // range targets recycle themselves
       this.respawnQueue.push({ t: 1.4, x: bot.pos.x, y: bot.pos.y, z: bot.pos.z, name: bot.name });

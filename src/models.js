@@ -1,10 +1,14 @@
 // Loads and caches the CC0 .glb files (credits: see CREDITS.md).
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { WEAPONS } from './weapons.js';
 
 const loader = new GLTFLoader();
+const draco = new DRACOLoader(); // the zombie .glb files are Draco-compressed
+draco.setDecoderPath(import.meta.env.BASE_URL + 'draco/');
+loader.setDRACOLoader(draco);
 const cache = new Map();
 const BASE = import.meta.env.BASE_URL + 'models/';
 
@@ -90,4 +94,44 @@ export function makeCharacter(name, weaponNode) {
   model.scale.multiplyScalar(s);
   model.position.y = -box.min.y * s;
   return { model, mixer, actions, headBone };
+}
+
+// ---------------- zombies (loaded on demand, Draco) ----------------
+const ZOMBIE_FILES = ['zombie_basic', 'zombie_ribcage', 'zombie_chubby', 'zombie_arm'];
+const zgltf = {};
+let zState = 'idle', zPromise = null;
+export function ensureZombies() {
+  if (!zPromise) {
+    zState = 'loading';
+    zPromise = Promise.all(ZOMBIE_FILES.map(async (n) => { zgltf[n] = await load('zombie/' + n); }))
+      .then(() => { zState = 'ready'; })
+      .catch((e) => { zState = 'failed'; zPromise = null; console.warn('zombie load failed', e); });
+  }
+  return zPromise;
+}
+export const zombiesReady = () => zState === 'ready';
+
+/** Animated creature, `height` metres tall, feet at y=0. Null until loaded. */
+export function makeCreature(file, height) {
+  const gltf = zgltf[file];
+  if (!gltf) return null;
+  const model = cloneSkinned(gltf.scene);
+  const mixer = new THREE.AnimationMixer(model);
+  const actions = {};
+  for (const c of gltf.animations) actions[c.name.split('|').pop()] = mixer.clipAction(c);
+  actions.Idle?.play();
+  mixer.update(0);
+  model.updateMatrixWorld(true);
+  const box = new THREE.Box3(), v = new THREE.Vector3();
+  const shadows = !matchMedia('(pointer: coarse)').matches;
+  model.traverse((o) => {
+    if (!o.isMesh) return;
+    o.castShadow = shadows;
+    const pos = o.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i += 3) box.expandByPoint(o.getVertexPosition(i, v).applyMatrix4(o.matrixWorld));
+  });
+  const s = height / (box.max.y - box.min.y);
+  model.scale.multiplyScalar(s);
+  model.position.y = -box.min.y * s;
+  return { model, mixer, actions };
 }

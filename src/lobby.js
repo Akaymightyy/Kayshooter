@@ -47,7 +47,7 @@ const MODES = [
   { id: 'ffa', name: 'Free For All', desc: '8 operators · first to 15', ready: true },
   { id: 'dom', name: 'Domination', desc: 'Hold zones A · B · C to 150', ready: true },
   { id: 'train', name: 'Training Ground', desc: 'Range, respawning targets', ready: true },
-  { id: 'zom', name: 'Zombie Survival', desc: 'Hold out against the horde' },
+  { id: 'zom', name: 'Zombie Survival', desc: 'Night · 10 waves of the undead', ready: true },
   { id: 'br', name: 'Battle Royale', desc: 'Last squad standing' },
 ];
 

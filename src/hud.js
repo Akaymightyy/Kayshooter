@@ -80,6 +80,7 @@ export class Hud {
     };
     this.e.hud.querySelector('#hPause').addEventListener('click', openPause);
     window.addEventListener('ks-pause', openPause);
+    window.addEventListener('ks-banner', (e) => this.banner(e.detail.title, e.detail.sub));
     pm.querySelector('#pResume').addEventListener('click', resume);
     pm.querySelector('#pSet').addEventListener('click', () => settings.open());
     pm.querySelector('#pExit').addEventListener('click', () => { pm.classList.remove('open'); window.dispatchEvent(new Event('ks-exit')); });
@@ -106,6 +107,14 @@ export class Hud {
       e.obj.textContent = 'OBJECTIVE · ELIMINATE THE GREY-ORANGE SQUAD';
       e.domBar.hidden = true;
     }
+  }
+
+  banner(title, sub) {
+    let b = document.getElementById('waveBanner');
+    if (!b) { b = document.createElement('div'); b.id = 'waveBanner'; document.body.appendChild(b); }
+    b.innerHTML = `<b></b><span></span>`;
+    b.firstChild.textContent = title; b.lastChild.textContent = sub || '';
+    b.classList.remove('on'); void b.offsetWidth; b.classList.add('on');
   }
 
   feed(text, cls) {
@@ -139,7 +148,7 @@ export class Hud {
       if (was === undefined) this.seen.set(b, b.alive);
       else if (was && !b.alive) {
         this.seen.set(b, false);
-        if (b.team === 'enemy') { this.kills++; this.feed(`HOSTILE ${b.name} ELIMINATED`, 'kill'); }
+        if (b.team === 'enemy') { this.kills++; this.feed(b.isZombie ? `${b.cfg.label} DOWN` : `HOSTILE ${b.name} ELIMINATED`, 'kill'); }
         else this.feed(`ALLY ${b.name} DOWN`, 'down');
       }
     }
@@ -149,6 +158,10 @@ export class Hud {
     e.time.textContent = Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0');
 
     // mode scoring
+    if (game.mode === 'zom') {
+      e.en.textContent = game.zombiesLeft();
+      e.obj.textContent = `${game.zomMsg} · ${game.zombiesLeft()} LEFT`;
+    }
     if (game.mode === 'ffa') {
       const top = Math.max(0, ...game.bots.filter((b) => b.alive).map((b) => b.kills || 0));
       e.obj.textContent = `FIRST TO 15 · YOU ${this.kills} · RIVAL ${top}`;

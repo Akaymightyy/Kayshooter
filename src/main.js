@@ -18,7 +18,7 @@ import { Effects, BoltSystem } from './effects.js';
 import { SoundEngine } from './audio.js';
 import { Player } from './player.js';
 import { Game } from './game.js';
-import { preload } from './models.js';
+import { preload, ensureZombies, zombiesReady } from './models.js';
 import { addDecor } from './decor.js';
 
 const dom = {
@@ -133,6 +133,12 @@ window.addEventListener('ks-exit', enterLobby);
 
 function startGame() {
   if (!assetsReady) return;
+  if (!demoMode && getSelectedMode() === 'zom' && !zombiesReady()) {
+    // zombies download on demand (1.7 MB): tap PLAY again once they're in
+    dom.startBtn.textContent = 'LOADING ZOMBIES…';
+    ensureZombies().then(() => { dom.startBtn.textContent = 'PLAY'; });
+    return;
+  }
   audio.init();
   audio.resume();
   audio.startWind();
@@ -169,7 +175,7 @@ document.addEventListener('pointerlockchange', () => {
 
 // selected mode comes from the lobby cards (see lobby.js)
 let getSelectedMode = () => 'tdm';
-onModeSelect((m) => { getSelectedMode = () => m; });
+onModeSelect((m) => { getSelectedMode = () => m; if (m === 'zom') ensureZombies(); });
 
 // ---------------- input ----------------
 window.addEventListener('keydown', (e) => {

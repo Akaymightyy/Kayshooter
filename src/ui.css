@@ -226,3 +226,10 @@ body.scoped #crosshair { opacity: 0 !important; }
 .end-actions .btn-alt { background: rgba(255,255,255,.08); border: 2px solid rgba(255,255,255,.25); color: #eef4f6;
   font: 800 16px Rajdhani, system-ui; letter-spacing: .1em; padding: 12px 26px; border-radius: 8px; cursor: pointer; }
 .end-actions .btn-alt:hover { background: rgba(255,255,255,.16); }
+
+/* ---------- wave banner (zombie survival) ---------- */
+#waveBanner { position: fixed; left: 50%; top: 24%; transform: translateX(-50%); z-index: 6; text-align: center; pointer-events: none; opacity: 0; text-transform: uppercase; font-weight: 700; }
+#waveBanner b { display: block; font-size: clamp(38px, 10vw, 84px); letter-spacing: .2em; color: #ff3b2a; text-shadow: 0 0 30px rgba(255, 40, 20, .65), 0 2px 6px #000; }
+#waveBanner span { font-size: 15px; letter-spacing: .32em; color: #ecc9c3; text-shadow: 0 1px 4px #000; }
+#waveBanner.on { animation: wbIn 3.2s ease-out; }
+@keyframes wbIn { 0% { opacity: 0; transform: translateX(-50%) scale(1.5); } 12% { opacity: 1; transform: translateX(-50%) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; } }
