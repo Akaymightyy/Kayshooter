@@ -26,6 +26,7 @@ export class Game {
     this.domScore = { you: 0, foe: 0 };
 
     this.bots = [];
+    this.botGrenades = [];
     this.pendingBooms = [];
     this.shakeEvents = 0;
   }
@@ -45,6 +46,7 @@ export class Game {
     this.roundT = 0;
     this.time = 0;
     this.pendingBooms = [];
+    this._clearBotGrenades();
     this.roundKills = 0;
     this.domScore = { you: 0, foe: 0 };
     this.respawnQueue = [];
@@ -162,6 +164,28 @@ export class Game {
     }
   }
 
+  _clearBotGrenades() {
+    for (const g of this.botGrenades || []) this.ctx.scene.remove(g.mesh);
+    this.botGrenades = [];
+  }
+
+  _updateBotGrenades(dt) {
+    for (let i = this.botGrenades.length - 1; i >= 0; i--) {
+      const g = this.botGrenades[i];
+      g.t += dt;
+      g.vel.y -= CONFIG.GRAVITY * dt;
+      g.mesh.position.addScaledVector(g.vel, dt);
+      g.mesh.rotation.x += dt * 9;
+      const ground = this.ctx.world.groundTop(g.mesh.position.x, g.mesh.position.z, g.mesh.position.y + 0.3);
+      if (g.t >= g.T || (ground !== -Infinity && g.mesh.position.y <= ground + 0.1 && g.t > 0.3)) {
+        const p = g.mesh.position.clone();
+        this.ctx.scene.remove(g.mesh);
+        this.botGrenades.splice(i, 1);
+        if (this.state === 'live') this.explodeGrenade(p);
+      }
+    }
+  }
+
   _clearZones() {
     for (const z of this.zones) this.ctx.scene.remove(z.grp);
     this.zones = [];
@@ -235,6 +259,7 @@ export class Game {
     this.state = 'menu';
     this.paused = false;
     this._clearZones();
+    this._clearBotGrenades();
     this.respawnQueue = [];
     for (const b of this.bots) this.removeBot(b, true);
     this.bots = [];
@@ -494,7 +519,7 @@ export class Game {
   }
 
   explodeGrenade(pos) {
-    this.ctx.fx.explosion(pos, 'pink', CONFIG.GRENADE_RADIUS);
+    this.ctx.fx.explosion(pos, 'orange', CONFIG.GRENADE_RADIUS);
     this.ctx.audio.explosion(this.spatial(pos).vol);
     this._radiusDamage(pos, CONFIG.GRENADE_RADIUS, CONFIG.GRENADE_DMG, CONFIG.GRENADE_IMPULSE, true);
     this.ctx.player.shake = Math.min(1.4, this.ctx.player.shake + 0.5);
@@ -603,6 +628,7 @@ export class Game {
     if (this.state === 'menu') { this.ctx.fx.update(dt); return; }
     this.ctx.player.update(dt, this.time);
     for (const b of this.bots) b.update(dt);
+    this._updateBotGrenades(dt);
     this.ctx.fx.boltSystem.update(dt, this.ctx.fx);
     this.ctx.fx.update(dt);
 

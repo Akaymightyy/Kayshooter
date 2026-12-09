@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { COLORS, CONFIG } from './config.js';
 import { makeCharacter } from './models.js';
 import { WEAPONS } from './weapons.js';
+import { load } from './models.js';
+import { showDamageDir } from './grade.js';
 
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 
@@ -94,6 +96,22 @@ export class Bot {
     this.pushPath = null;
     this.pushIdx = 0;
     this.deadT = 0;
+    // tactics
+    this.mode = 'attack';      // attack | cover
+    this.attackT = 1 + Math.random() * 2;
+    this.coverT = 0;
+    this.coverPt = null;
+    this.hurtT = 0;
+    this.bursts = 0;
+    this.reactT = 0;
+    this.hadTarget = false;
+    this.flanker = Math.random() < 0.5;
+    this.flankPt = null;
+    this.flankT = 0;
+    this.seeLostT = 0;
+    this.grenades = teamKey === 'enemy' ? 1 + (Math.random() < 0.4 ? 1 : 0) : 0;
+    this.grenT = 6 + Math.random() * 6;
+    this.lastThreat = null;
 
     const built = buildBot(teamKey, name);
     this.group = built.group;
@@ -123,6 +141,7 @@ export class Bot {
   takeDamage(dmg, hitPos, fromPlayer, head, kickDir, killer) {
     if (!this.alive) return;
     this.hp -= dmg;
+    this.hurtT = 1.5;
     this.ctx.fx.impact(hitPos, V3(0, 0.4, 0.9).normalize(), this.T.accent);
     if (this.hp <= 0) this.die(fromPlayer, kickDir, killer);
   }
@@ -214,7 +233,7 @@ export class Bot {
     }
     this.nextFireT = 0.11;
     this.burstLeft--;
-    if (this.burstLeft === 0) this.nextFireT = 1.2 + Math.random() * 1.0;
+    if (this.burstLeft === 0) { this.nextFireT = 1.2 + Math.random() * 1.0; this.bursts++; }
 
     const muzzleWorld = new THREE.Vector3();
     muzzleWorld.set(this.pos.x + Math.sin(this.yaw) * 0.75, this.pos.y + 1.1, this.pos.z + Math.cos(this.yaw) * 0.75);
@@ -232,6 +251,106 @@ export class Bot {
     this.ctx.fx.muzzle(muzzleWorld, dir, this.T.boltColor);
     const { pan, vol } = this.ctx.game.spatial(muzzleWorld);
     this.ctx.audio.gun(this.gunId, { pan, vol, far: true });
+  }
+
+  /** True if nothing solid is between a and b (chest height). */
+  _clear(a, b) {
+    const dir = b.clone().sub(a);
+    const dist = dir.length();
+    if (dist < 0.1) return true;
+    _ray.set(a, dir.normalize());
+    _ray.far = dist;
+    return _ray.intersectObjects(this.ctx.world.losMeshes, false).length === 0;
+  }
+
+  _solidAt(x, y, z) {
+    for (const c of this.ctx.world.colliders) {
+      if (c.gone || c.deck || c.glass) continue;
+      if (x > c.min.x - 0.35 && x < c.max.x + 0.35 && z > c.min.z - 0.35 && z < c.max.z + 0.35 && y + 1 > c.min.y && y + 0.3 < c.max.y) return true;
+    }
+    return false;
+  }
+
+  /** Find a spot beside nearby solid cover that hides us from the threat. */
+  _findCover(threat) {
+    const world = this.ctx.world;
+    const cands = [];
+    for (const c of world.colliders) {
+      if (c.gone || c.deck || c.glass || c.glassPanel || c.dynamic) continue;
+      if (c.max.y < this.pos.y + 1.3 || c.min.y > this.pos.y + 0.6) continue;
+      const cx = (c.min.x + c.max.x) / 2, cz = (c.min.z + c.max.z) / 2;
+      const dBot = Math.hypot(cx - this.pos.x, cz - this.pos.z);
+      if (dBot > 22) continue;
+      let ax = cx - threat.x, az = cz - threat.z;
+      const al = Math.hypot(ax, az) || 1;
+      ax /= al; az /= al;
+      const half = Math.abs(ax) * (c.max.x - c.min.x) / 2 + Math.abs(az) * (c.max.z - c.min.z) / 2;
+      cands.push({ x: cx + ax * (half + 1.0), z: cz + az * (half + 1.0), d: dBot });
+    }
+    cands.sort((p, q) => p.d - q.d);
+    const th = threat.clone(); th.y = Math.max(threat.y, this.pos.y + 1.2);
+    for (const p of cands.slice(0, 6)) {
+      const g = world.groundTop(p.x, p.z, this.pos.y + 1.2);
+      if (g === -Infinity || Math.abs(g - this.pos.y) > 0.7) continue;
+      if (this._solidAt(p.x, g, p.z)) continue;
+      const head = V3(p.x, g + 1.5, p.z);
+      if (this._clear(th, head)) continue;                       // threat could still see us there
+      if (!this._clear(V3(this.pos.x, this.pos.y + 1, this.pos.z), V3(p.x, g + 1, p.z))) continue; // can't walk straight there
+      return V3(p.x, g, p.z);
+    }
+    return null;
+  }
+
+  /** A point off to the side of the threat, reachable in a straight line, to come at them from a new angle. */
+  _findFlank(threat) {
+    const world = this.ctx.world;
+    const dx = threat.x - this.pos.x, dz = threat.z - this.pos.z;
+    const d = Math.hypot(dx, dz) || 1;
+    const side = Math.random() < 0.5 ? 1 : -1;
+    for (const k of [1, -1]) {
+      const px = threat.x + (-dz / d) * 13 * side * k - (dx / d) * 4;
+      const pz = threat.z + (dx / d) * 13 * side * k - (dz / d) * 4;
+      const g = world.groundTop(px, pz, this.pos.y + 1.2);
+      if (g === -Infinity || Math.abs(g - this.pos.y) > 0.7 || this._solidAt(px, g, pz)) continue;
+      // every few metres along the way must still be walkable ground at our level
+      let ok = true;
+      for (let t = 0.2; t <= 1; t += 0.2) {
+        const sx = this.pos.x + (px - this.pos.x) * t, sz = this.pos.z + (pz - this.pos.z) * t;
+        const gg = world.groundTop(sx, sz, this.pos.y + 1.2);
+        if (gg === -Infinity || Math.abs(gg - this.pos.y) > 0.7 || this._solidAt(sx, gg, sz)) { ok = false; break; }
+      }
+      if (ok && this._clear(V3(this.pos.x, this.pos.y + 1, this.pos.z), V3(px, g + 1, pz))) return V3(px, g, pz);
+    }
+    return null;
+  }
+
+  _throwGrenade(targetPos) {
+    if (this.grenades <= 0) return;
+    this.grenades--;
+    const from = V3(this.pos.x, this.pos.y + 1.6, this.pos.z);
+    const T = 1.15 + from.distanceTo(targetPos) * 0.02;
+    const g = CONFIG.GRAVITY;
+    const vel = V3((targetPos.x - from.x) / T, (targetPos.y - from.y + 0.5 * g * T * T) / T, (targetPos.z - from.z) / T);
+    const mesh = new THREE.Group();
+    load('weapons/k-weapon-grenade').then((gl) => {
+      const m = gl.scene.clone(true);
+      const size = new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3());
+      m.scale.multiplyScalar(0.3 / Math.max(size.x, size.y, size.z));
+      mesh.add(m);
+    });
+    mesh.position.copy(from);
+    this.ctx.scene.add(mesh);
+    this.ctx.game.botGrenades.push({ mesh, vel, t: 0, T, target: targetPos.clone() });
+    const sp = this.ctx.game.spatial(from);
+    this.ctx.audio.pinPull();
+    this.ctx.audio.throwWhoosh();
+    // warn the player: red arc toward the thrower
+    const pl = this.ctx.player;
+    if (pl.alive && this.team === 'enemy') {
+      const f = pl.forward, ax = this.pos.x - pl.pos.x, az = this.pos.z - pl.pos.z;
+      showDamageDir(Math.atan2(ax * -f.z + az * f.x, ax * f.x + az * f.z));
+    }
+    return sp;
   }
 
   _moveToward(pt, dt, speedMul = 1) {
@@ -322,8 +441,34 @@ export class Bot {
     }
 
     let moving = false;
+    this.hurtT = Math.max(0, this.hurtT - dt);
+    this.reactT -= dt;
+    if (this.target && !this.hadTarget) this.reactT = 0.3 + Math.random() * 0.4; // react, don't snap-shoot
+    this.hadTarget = !!this.target;
+    if (this.target) { this.lastThreat = this.target.pos.clone(); this.seeLostT = 0; } else this.seeLostT += dt;
+    const hunted = this.lastThreat && !this.passive;
 
-    if (this.target) {
+    // ---- decide: duck into cover? ----
+    this.attackT -= dt;
+    if (this.mode === 'attack' && this.target && this.attackT <= 0 && (this.bursts >= 2 || (this.hurtT > 0 && this.hp < 75))) {
+      const cp = this._findCover(this.target.pos);
+      this.bursts = 0;
+      if (cp) { this.mode = 'cover'; this.coverPt = cp; this.coverT = 1.6 + Math.random() * 1.8; }
+      else this.attackT = 2;
+    }
+    if (this.mode === 'cover') {
+      const d = this._moveToward(this.coverPt, dt, 1.35);
+      moving = d > 0.7;
+      if (d <= 0.7) this.coverT -= dt;               // hold position behind cover
+      else this.coverT -= dt * 0.35;
+      if (this.target && d <= 1.2) {                  // peeked into view: take the shot
+        this._fireAt(V3(this.target.pos.x, this.target.pos.y - 0.2, this.target.pos.z), this.target.isPlayer, dt);
+        this.yaw = Math.atan2(this.target.pos.x - this.pos.x, this.target.pos.z - this.pos.z);
+      } else if (d <= 0.7 && this.lastThreat) {
+        this.yaw = Math.atan2(this.lastThreat.x - this.pos.x, this.lastThreat.z - this.pos.z);
+      }
+      if (this.coverT <= 0) { this.mode = 'attack'; this.attackT = 2.5 + Math.random() * 2.5; this.coverPt = null; }
+    } else if (this.target) {
       const tp = this.target.pos;
       const dx = tp.x - this.pos.x, dz = tp.z - this.pos.z;
       const dist = Math.hypot(dx, dz);
@@ -344,7 +489,26 @@ export class Bot {
       this.vel.x = (sx * 0.75 + (dx / dist) * adv) * spd;
       this.vel.z = (sz * 0.75 + (dz / dist) * adv) * spd;
       moving = Math.abs(this.vel.x) + Math.abs(this.vel.z) > 0.4;
-      this._fireAt(V3(tp.x, tp.y + (this.target.isPlayer ? -0.25 : 0.05), tp.z), this.target.isPlayer, dt);
+      if (this.reactT <= 0) this._fireAt(V3(tp.x, tp.y + (this.target.isPlayer ? -0.25 : 0.05), tp.z), this.target.isPlayer, dt);
+    } else if (hunted && this.team === 'enemy' && this.seeLostT > 0.6 && this.seeLostT < 9 && !this.isPusher) {
+      // lost sight of the player: grenade them out of cover, or flank round the side
+      const lt = this.lastThreat;
+      const dist = Math.hypot(lt.x - this.pos.x, lt.z - this.pos.z);
+      this.grenT -= dt;
+      if (this.grenades > 0 && this.grenT <= 0 && dist > 9 && dist < 28 && this.seeLostT > 2) {
+        this._throwGrenade(V3(lt.x, lt.y, lt.z));
+        this.grenT = 8 + Math.random() * 6;
+      }
+      if (this.flanker && dist > 8) {
+        this.flankT -= dt;
+        if (!this.flankPt || this.flankT <= 0) { this.flankPt = this._findFlank(lt); this.flankT = 3; }
+        if (this.flankPt) {
+          const d = this._moveToward(this.flankPt, dt, 1.2);
+          moving = d > 0.8;
+          if (d < 1.2) this.flankPt = null;
+        }
+      }
+      if (!moving) { this.vel.x = 0; this.vel.z = 0; }
     } else if (this.pushPath && this.pushIdx < this.pushPath.length) {
       const pt = this.pushPath[this.pushIdx];
       const d = this._moveToward(pt, dt);
