@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { COLORS } from './config.js';
 import { buildCanyon } from './canyon.js';
+import { buildYard } from './yard.js';
 import { deckTexture, panelWallTexture, hazardTexture, crackTexture, glowSprite, crateTexture, containerTexture } from './textures.js';
 
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -33,7 +34,11 @@ export class World {
     this._buildUtilityBuilding();
     this._buildLightPoles();
     this._buildHoloSigns();
+    this.yard = buildYard(this, { lowEnd: matchMedia('(pointer: coarse)').matches });
   }
+
+  /** Night container yard (Bodycam look): shows/hides the containers and switches their colliders. */
+  setYard(on) { this.yard.set(on); }
 
   // ---------- colliders ----------
   addBoxCollider(cx, cy, cz, sx, sy, sz, opts = {}) {
@@ -70,12 +75,14 @@ export class World {
         time: { value: 0 },
         top: { value: new THREE.Color(COLORS.skyTop) },
         horizon: { value: new THREE.Color(COLORS.skyHorizon) },
+        cloudCol: { value: new THREE.Color(1.0, 0.985, 0.96) },
+        stars: { value: 0 },
       },
       vertexShader: `
         varying vec3 vPos;
         void main() { vPos = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
       fragmentShader: `
-        uniform vec3 top; uniform vec3 horizon; uniform float time; varying vec3 vPos;
+        uniform vec3 top; uniform vec3 horizon; uniform vec3 cloudCol; uniform float stars; uniform float time; varying vec3 vPos;
         void main() {
           float h = normalize(vPos).y;
           float t = smoothstep(-0.04, 0.42, h);
@@ -86,7 +93,12 @@ export class World {
           float n = mix(mix(fract(sin(dot(ci, vec2(127.1, 311.7))) * 43758.5), fract(sin(dot(ci + vec2(1.0, 0.0), vec2(127.1, 311.7))) * 43758.5), cf.x),
                         mix(fract(sin(dot(ci + vec2(0.0, 1.0), vec2(127.1, 311.7))) * 43758.5), fract(sin(dot(ci + vec2(1.0, 1.0), vec2(127.1, 311.7))) * 43758.5), cf.x), cf.y);
           float cloud = smoothstep(0.52, 0.9, n) * smoothstep(0.03, 0.3, h) * (1.0 - smoothstep(0.55, 0.95, h));
-          col = mix(col, vec3(1.0, 0.985, 0.96), cloud * 0.8);
+          col = mix(col, cloudCol, cloud * 0.8);
+          if (stars > 0.0) { // night: sparse twinkle-free stars above the horizon
+            vec3 sd = floor(normalize(vPos) * 170.0);
+            float sv = step(0.9965, fract(sin(dot(sd, vec3(12.9898, 78.233, 37.719))) * 43758.5453));
+            col += vec3(0.8, 0.88, 1.0) * sv * stars * smoothstep(0.06, 0.3, h) * (1.0 - cloud);
+          }
           // sun-side warm tint
           col += vec3(0.10, 0.06, 0.0) * pow(max(0.0, 1.0 - abs(h)), 6.0);
           gl_FragColor = vec4(col, 1.0);
@@ -156,6 +168,7 @@ export class World {
         top: u.top.value.clone(), horizon: u.horizon.value.clone(), fog: fog.color.clone(), fogD: fog.density,
         sun: this.sun.color.clone(), sunI: this.sun.intensity, hemiI: this.hemi.intensity,
         env: this.scene.environmentIntensity ?? 1, halo: this.sunHalo.material.color.clone(),
+        cloud: u.cloudCol.value.clone(),
       };
     }
     const d = this._day;
@@ -166,6 +179,7 @@ export class World {
       this.hemi.intensity = 0.24;
       this.scene.environmentIntensity = 0.16;
       this.sunHalo.material.color.set(0x8fb4ff);
+      u.cloudCol.value.set(0x1c2740); u.stars.value = 1;
     } else if (on) {
       u.top.value.set(0x06030a); u.horizon.value.set(0x4a120d);
       fog.color.set(0x2a0e0c); fog.density = 0.0046;
@@ -173,6 +187,7 @@ export class World {
       this.hemi.intensity = 0.16;
       this.scene.environmentIntensity = 0.14;
       this.sunHalo.material.color.set(0xff3a1a);
+      u.cloudCol.value.set(0x3a1410); u.stars.value = 0.4;
     } else {
       u.top.value.copy(d.top); u.horizon.value.copy(d.horizon);
       fog.color.copy(d.fog); fog.density = d.fogD;
@@ -180,6 +195,7 @@ export class World {
       this.hemi.intensity = d.hemiI;
       this.scene.environmentIntensity = d.env;
       this.sunHalo.material.color.copy(d.halo);
+      u.cloudCol.value.copy(d.cloud); u.stars.value = 0;
     }
   }
 
