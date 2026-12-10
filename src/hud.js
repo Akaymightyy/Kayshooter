@@ -47,6 +47,7 @@ export class Hud {
     this.e = { hud: el, hp: $('hpFill'), hpT: $('hpTxt'), fuel: $('fuelFill'), en: $('hEn'), enWrap: $('hEnWrap'), time: $('hTime'),
       kills: $('hKills'), feed: $('feed'), ammo: $('hAmmo'), gren: $('hGren'), rld: $('hRld'), hitm: $('hitm'), mm: $('mm'), mTrack: $('mTrack'),
       obj: $('hObj'), domBar: $('domBar'), dz: { A: $('dzA'), B: $('dzB'), C: $('dzC') }, dsYou: $('dsYou'), dsFoe: $('dsFoe') };
+    ctx.hud = this;
     this.mmc = this.e.mm.getContext('2d');
     this.slots = [...el.querySelectorAll('.wbar button')];
     for (const b of this.slots) b.addEventListener('click', () => ctx.player.switchWeapon(+b.dataset.w));
@@ -117,6 +118,21 @@ export class Hud {
     b.classList.remove('on'); void b.offsetWidth; b.classList.add('on');
   }
 
+  /** Bodycam-style kill line: "killer ◯ GUN victim" with believable gamer tags. */
+  _tag(b) {
+    if (!b) return '???';
+    if (b === 'you') return 'YOU';
+    const POOL = ['crimson_glitch', 'belaedits111', 'Mark99', 'Caleb52', 'Theo', 'Cole89', 'nova_kid', 'xX_Rafa_Xx', 'Ayo_K', 'duskrunner', 'Tunde77', 'ghost_lagos', 'Emeka9', 'zara.fx', 'Bashir_01', 'kuda_sniper'];
+    let h = 0; for (const c of String(b.name)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+    return POOL[(h + (b.team === 'ally' ? 7 : 0)) % POOL.length];
+  }
+  _gun(id) { return { rifle: 'M4A1', ak: 'AK-74', smg: 'MP5', shotgun: 'M870', sniper: 'TSR-9', pistol: 'M1911', rocket: 'RPG' }[id] || 'M4A1'; }
+  killLine(victim) {
+    const k = victim.killedByPlayer ? 'you' : victim.killer;
+    const gun = k === 'you' ? this._gun(this.ctx.player.weapon.id) : this._gun(k && k.gunId);
+    return `${this._tag(k)} ◯ ${gun} ${this._tag(victim)}`;
+  }
+
   feed(text, cls) {
     const d = document.createElement('div');
     d.className = 'fi ' + (cls || ''); d.textContent = text;
@@ -148,8 +164,9 @@ export class Hud {
       if (was === undefined) this.seen.set(b, b.alive);
       else if (was && !b.alive) {
         this.seen.set(b, false);
-        if (b.team === 'enemy') { this.kills++; this.feed(b.isZombie ? `${b.cfg.label} DOWN` : `HOSTILE ${b.name} ELIMINATED`, 'kill'); }
-        else this.feed(`ALLY ${b.name} DOWN`, 'down');
+        const bc = !!(this.ctx.bodycam && this.ctx.bodycam.on) && !b.isZombie;
+        if (b.team === 'enemy') { this.kills++; this.feed(b.isZombie ? `${b.cfg.label} DOWN` : bc ? this.killLine(b) : `HOSTILE ${b.name} ELIMINATED`, b.killedByPlayer ? 'kill me' : 'kill'); }
+        else this.feed(bc ? this.killLine(b) : `ALLY ${b.name} DOWN`, 'down');
       }
     }
     const e = this.e;

@@ -101,6 +101,7 @@ export class Player {
       }).catch((e) => console.warn('gun failed to load', w.id, e));
       return holder;
     });
+    this._buildSight();
     this._poseWeapon();
 
     // jet flames at lower frame edges (attached to camera rig)
@@ -125,11 +126,34 @@ export class Player {
     this.rig.rotation.set(0, 0.04, 0);
   }
 
+  /** Dark holographic sight with a red ring-and-dot (shown with the Bodycam look). */
+  _buildSight() {
+    const dark = new THREE.MeshStandardMaterial({ color: 0x14171b, roughness: 0.45, metalness: 0.55 });
+    const g = new THREE.Group();
+    const box = (w, h, d, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), dark); m.position.set(x, y, z); g.add(m); return m; };
+    box(0.05, 0.012, 0.11, 0, 0.006, 0);            // rail mount
+    box(0.062, 0.012, 0.085, 0, 0.056, -0.002);       // hood
+    for (const s of [-1, 1]) box(0.008, 0.05, 0.085, s * 0.027, 0.03, -0.002); // sides
+    box(0.062, 0.012, 0.012, 0, 0.0145, 0.04);        // rear lip
+    const glass = new THREE.Mesh(new THREE.PlaneGeometry(0.046, 0.036), new THREE.MeshBasicMaterial({ color: 0x9db8ff, transparent: true, opacity: 0.09, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+    glass.position.set(0, 0.032, 0.012);
+    const red = new THREE.MeshBasicMaterial({ color: 0xff2020, toneMapped: false, depthTest: false, side: THREE.DoubleSide });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.0085, 0.0102, 28), red);
+    ring.position.set(0, 0.032, 0.0125); ring.renderOrder = 5;
+    const dot = new THREE.Mesh(new THREE.CircleGeometry(0.0017, 12), red);
+    dot.position.set(0, 0.032, 0.0127); dot.renderOrder = 5;
+    g.add(glass, ring, dot);
+    g.traverse((o) => { if (o.isMesh) o.castShadow = false; });
+    g.visible = false;
+    this.sight = g;
+  }
+
   _poseWeapon() {
     const w = this.weapon;
     this.guns.forEach((g, i) => { g.visible = i === this.wi; });
     const size = this.guns[this.wi].userData.size || V3(0.06, 0.15, w.len);
     const half = size.z / 2;
+    if (this.sight) { this.guns[this.wi].add(this.sight); this.sight.position.set(0, size.y / 2 - 0.004, half * 0.12); }
     this.muzzleAnchor.position.set(0, size.y * 0.18, -half - 0.02);
     this.muzzleLight.position.copy(this.muzzleAnchor.position);
     this.handR.position.set(0.01, -size.y * 0.3, half * 0.35);
@@ -573,8 +597,10 @@ export class Player {
     this.adsK += ((this.ads && this.alive ? 1 : 0) - this.adsK) * Math.min(1, dt * 14);
     const hip = 1 - this.adsK;
     const size = this.guns[this.wi].userData.size;
+    const sightOn = !!(this.ctx.bodycam && this.ctx.bodycam.on) && !this.weapon.scope && !this.weapon.rocket;
+    if (this.sight) this.sight.visible = sightOn;
     let px = (0.2 + bobX - this.swayX * 0.7) * hip;
-    let py = -0.22 * hip - ((size ? size.y : 0.15) * 0.55 + 0.04) * this.adsK - this.switchT * 0.9 + bobY * hip + this.swayY * 0.6 - this.landDip * 0.5 + (this.grounded ? 0 : THREE.MathUtils.clamp(-this.vel.y * 0.006, -0.05, 0.05));
+    let py = -0.22 * hip - ((size ? size.y : 0.15) * 0.55 + 0.04 + (sightOn ? -0.04 : 0)) * this.adsK - this.switchT * 0.9 + bobY * hip + this.swayY * 0.6 - this.landDip * 0.5 + (this.grounded ? 0 : THREE.MathUtils.clamp(-this.vel.y * 0.006, -0.05, 0.05));
     let pz = -0.55 + this.recoil * 0.055;
     let rx = this.recoil * 0.1 + this.swayY * 0.5;
     let ry = (0.04 - this.swayX * 0.8 + this.recoil * 0.02 * Math.sin(this.walkCycle * 0.37 + this.wi)) * hip;

@@ -182,6 +182,7 @@ export class Bot {
   die(fromPlayer, kickDir, killer) {
     if (!this.alive) return;
     this.alive = false;
+    this.killer = killer || null; this.killedByPlayer = !!fromPlayer; // for the kill feed
     this.deadT = 0;
     this.ctx.fx.killEffect(this.chestPos.clone());
     this._startDeath();
