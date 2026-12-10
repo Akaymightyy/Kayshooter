@@ -29,10 +29,11 @@ Dry-fire and grenade-pin sounds are synthesized in code.
 
 ## Zombies (`public/models/zombie/`)
 
-Animated zombie models from **[FREE] 3D Zombies Pack** by **Polyy.AI**
-(https://polyyai.itch.io/3d-zombies-pack — **CC0 1.0**, public domain; 16 rigged zombies with
-PBR textures). Selected: `zombie_cop` (Walker), `zombie_ragged` (Husk), `zombie_runner` (Runner),
-`zombie_rotten_suit` (Lurcher), `zombie_butcher` (Heavy), `zombie_bloater` (Brute).
-Ships 5 clips per model (Zombie Attack / Reach / Idle / Shamble / Drag); deaths and hit reactions
-are procedural. Optimized with glTF-Transform (Draco mesh compression + WebP textures, 1K).
+Four rigged zombie characters shipped in the repo: `zombie_basic`, `zombie_arm`,
+`zombie_chubby`, `zombie_ribcage` (uploaded by the repo owner; source and license to be
+confirmed — replace or remove here once confirmed). Each ships 9–16 clips
+(Walk / Run / Idle / Punch / Idle_Attack / HitReact / Death / Crawl / Jump…).
+The six Survival enemy classes map onto them with per-type tint, scale, gait and
+voice pitch: WALKER & LURCHER on `zombie_basic`, HUSK on `zombie_arm`, RUNNER on
+`zombie_ribcage`, HEAVY & BRUTE on `zombie_chubby`.
 Draco decoder files in `public/draco/` come from three.js (Apache-2.0).
