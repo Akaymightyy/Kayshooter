@@ -14,10 +14,11 @@ export function makeGradePass(isTouch) {
       time: { value: 0 },
       grain: { value: isTouch ? 0 : 0.018 },
       bodycam: { value: 0 },
+      bcExp: { value: 1 },
     },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: `
-      uniform sampler2D tDiffuse; uniform float sat, contrast, warm, vignette, lowHp, time, grain, bodycam;
+      uniform sampler2D tDiffuse; uniform float sat, contrast, warm, vignette, lowHp, time, grain, bodycam, bcExp;
       varying vec2 vUv;
       void main() {
         vec3 c;
@@ -41,7 +42,7 @@ export function makeGradePass(isTouch) {
         if (bodycam > 0.5) {                           // cold, slightly crushed night footage
           float lm = dot(c, vec3(0.2126, 0.7152, 0.0722));
           c = mix(vec3(lm), c, 0.9);
-          c *= vec3(0.94, 1.02, 1.14) * 1.3;
+          c *= vec3(0.94, 1.02, 1.14) * 1.3 * bcExp;
         }
         vec2 q = vUv - 0.5;
         float v = smoothstep(0.25, 0.95, length(q * vec2(1.0, 0.9)));
