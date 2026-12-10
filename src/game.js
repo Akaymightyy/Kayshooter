@@ -50,6 +50,13 @@ export class Game {
     this.boltSystem = new BoltSystemClass(this.ctx.scene, (p0, p1, team) => this.resolveBolt(p0, p1, team));
     this.ctx.fx.boltSystem = this.boltSystem;
     this.boltSystem.onHit = (hit, bolt, fx) => this.onBoltHit(hit, bolt);
+    this.boltSystem.listener = () => (this.state === 'live' && this.ctx.player.alive ? this.ctx.player.eyePos() : null);
+    this.boltSystem.onWhiz = (dx, dz) => {
+      const y = this.ctx.player.yaw; // right vector = (cos yaw, -sin yaw)
+      const pan = Math.max(-1, Math.min(1, (dx * Math.cos(y) - dz * Math.sin(y)) / 2));
+      this.ctx.audio.whiz(pan);
+      this.ctx.player.shake = Math.min(1, this.ctx.player.shake + 0.06);
+    };
   }
 
   // ================= round flow =================
@@ -122,12 +129,12 @@ export class Game {
     world.setZombieNight(on);
     audio.horrorBed(on);
     if (!this.flash) {
-      this.flash = new THREE.SpotLight(0xfff1d6, 0, 70, 0.5, 0.55, 2);
+      this.flash = new THREE.SpotLight(0xfff1d6, 0, 60, 0.42, 0.75, 1.7);
       this.flash.position.set(0.12, -0.12, 0);
       this.flash.target.position.set(0, 0, -6);
       camera.add(this.flash, this.flash.target);
     }
-    this.flash.intensity = on ? 320 : 0;
+    this.flash.intensity = on ? 95 : 0; // soft beam: 320 blew out crates and zombies to white
   }
 
   _spawnZombieMode() {
@@ -767,6 +774,18 @@ export class Game {
     this._updateBotGrenades(dt);
     this.ctx.fx.boltSystem.update(dt, this.ctx.fx);
     this.ctx.fx.update(dt);
+    // distant skirmish bed so the spaceport feels like a real battlefield
+    if (this.state === 'live') {
+      this._ambT = (this._ambT ?? 3) - dt;
+      if (this._ambT <= 0) {
+        this._ambT = 3 + Math.random() * 7;
+        const ids = ['rifle', 'smg', 'rifle', 'shotgun', 'pistol'];
+        const n = 1 + ((Math.random() * 4) | 0), id = ids[(Math.random() * ids.length) | 0];
+        for (let i = 0; i < n; i++) setTimeout(() => {
+          if (this.state === 'live') this.ctx.audio.gun(id, { far: true, vol: 0.09 + Math.random() * 0.06, pan: (Math.random() * 2 - 1) });
+        }, i * (90 + Math.random() * 90));
+      }
+    }
 
     if (this.state === 'live') this.updateDirector(dt);
   }

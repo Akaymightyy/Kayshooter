@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
 import { makeCreature } from './models.js';
+import { makeZombieHuman, humansReady } from './humans.js';
 
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 
@@ -56,8 +57,9 @@ export class Zombie {
     this.skip = 0;
     this._cp = V3(0, 0, 0);
 
-    this.char = makeCreature(T.file, T.h);
-    if (this.char && T.tint) {
+    // realistic infected humans when the Vanguard model is loaded, rigged toon zombies as a fallback
+    this.char = (humansReady() && makeZombieHuman(typeKey, T)) || makeCreature(T.file, T.h);
+    if (this.char && T.tint && !this.char.tinted) {
       // tint this instance's unique materials so shared bodies read as different types
       const tc = new THREE.Color(T.tint);
       for (const m of this.char.mats) if (m.color) m.color.lerp(tc, T.tintK ?? 0.5);
@@ -342,8 +344,8 @@ export class Zombie {
     this.group.rotation.set(0, this.yaw, 0);
     if (this.char) {
       const far = this.ctx.camera.position.distanceToSquared(this.pos) > 1600;
-      if (far) { this.skip = (this.skip + 1) % 3; this._acc = (this._acc || 0) + dt; if (this.skip === 0) { this.char.mixer.update(this._acc); this._acc = 0; } }
-      else { this.char.mixer.update(dt + (this._acc || 0)); this._acc = 0; }
+      if (far) { this.skip = (this.skip + 1) % 3; this._acc = (this._acc || 0) + dt; if (this.skip === 0) { this.char.mixer.update(this._acc); this.char.post?.(this._acc); this._acc = 0; } }
+      else { const step = dt + (this._acc || 0); this.char.mixer.update(step); this.char.post?.(step); this._acc = 0; }
     }
 
     // ---- groans ----

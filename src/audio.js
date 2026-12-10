@@ -1,22 +1,17 @@
 // WebAudio sound engine: real recorded gunshots (The Free Firearm Sound Library, CC0, see CREDITS.md)
 // + synthesized handling/impact sounds. Near shots = player, far/mid shots = enemies & distance.
-const GUN_FILES = {
-  rifle_a: 'guns/rifle_a.mp3', rifle_b: 'guns/rifle_b.mp3',
-  rifle_far: 'guns/rifle_far.mp3', rifle_far_b: 'guns/rifle_far_b.mp3',
-  ak_a: 'guns/ak_a.mp3', ak_far: 'guns/ak_far.mp3',
-  smg_a: 'guns/smg_a.mp3', smg_b: 'guns/smg_b.mp3', smg_far: 'guns/smg_far.mp3',
-  shotgun_a: 'guns/shotgun_a.mp3', shotgun_b: 'guns/shotgun_b.mp3', shotgun_far: 'guns/shotgun_far.mp3',
-  sniper_a: 'guns/sniper_a.mp3', sniper_b: 'guns/sniper_b.mp3', sniper_far: 'guns/sniper_far.mp3',
-  pistol_a: 'guns/pistol_a.mp3', pistol_b: 'guns/pistol_b.mp3', pistol_far: 'guns/pistol_far.mp3',
-  heavy_a: 'guns/heavy_a.mp3', heavy_far: 'guns/heavy_far.mp3',
-};
+const _g = {};
+for (const k of ['rifle_1','rifle_2','rifle_3','rifle_far','ak_1','ak_2','ak_3','ak_far','smg_1','smg_2','smg_3','smg_4','smg_far',
+  'shotgun_1','shotgun_2','shotgun_3','shotgun_far','sniper_1','sniper_2','sniper_3','sniper_far','pistol_1','pistol_2','pistol_3','pistol_far']) _g[k] = k + '.mp3';
+// full-length (tails kept) 44.1 kHz stereo takes cut from the original 24-bit recordings; heavy_* are used for explosions/rockets
+const GUN_FILES = { ..._g, heavy_a: 'guns/heavy_a.mp3', heavy_far: 'guns/heavy_far.mp3' };
 const GUN_SAMPLES = {
-  rifle: { near: ['rifle_a', 'rifle_b'], far: ['rifle_far', 'rifle_far_b'], gain: 0.72 },
-  ak: { near: ['ak_a'], far: ['ak_far'], gain: 0.72 },
-  smg: { near: ['smg_a', 'smg_b'], far: ['smg_far'], gain: 0.66 },
-  shotgun: { near: ['shotgun_a', 'shotgun_b'], far: ['shotgun_far'], gain: 0.78 },
-  sniper: { near: ['sniper_a', 'sniper_b'], far: ['sniper_far'], gain: 0.78 },
-  pistol: { near: ['pistol_a', 'pistol_b'], far: ['pistol_far'], gain: 0.72 },
+  rifle: { near: ['rifle_1', 'rifle_2', 'rifle_3'], far: ['rifle_far'], gain: 0.8 },
+  ak: { near: ['ak_1', 'ak_2', 'ak_3'], far: ['ak_far'], gain: 0.8 },
+  smg: { near: ['smg_1', 'smg_2', 'smg_3', 'smg_4'], far: ['smg_far'], gain: 0.74 },
+  shotgun: { near: ['shotgun_1', 'shotgun_2', 'shotgun_3'], far: ['shotgun_far'], gain: 0.85 },
+  sniper: { near: ['sniper_1', 'sniper_2', 'sniper_3'], far: ['sniper_far'], gain: 0.85 },
+  pistol: { near: ['pistol_1', 'pistol_2', 'pistol_3'], far: ['pistol_far'], gain: 0.8 },
 };
 
 // extra recordings (reloads, flesh hits, cannon bang) — key: file
@@ -376,6 +371,14 @@ export class SoundEngine {
     lfo.connect(lfoG); lfoG.connect(g.gain); lfo.start();
     src.connect(f); f.connect(g); g.connect(this.master);
     src.start();
+  }
+
+  /** Bullet passing close by: sharp crack + short air tear. */
+  whiz(pan = 0, vol = 1) {
+    if (!this.enabled) return;
+    this._noise(0.14, { type: 'bandpass', freq: 3800, q: 1.4, gain: 0.22 * vol, pan, fadeOut: 0.12 });
+    this._noise(0.07, { type: 'highpass', freq: 2200, q: 0.7, gain: 0.18 * vol, pan, fadeOut: 0.06 });
+    this._tone(0.12, { type: 'sine', f0: 2600, f1: 900, gain: 0.04 * vol, pan });
   }
 
   /** Jetpack fuel sputter warning. */
