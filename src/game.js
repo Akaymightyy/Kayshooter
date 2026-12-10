@@ -61,6 +61,7 @@ export class Game {
 
   // ================= round flow =================
   startRound(mode = 'tdm') {
+    this.ctx.player.lockOn = false;
     const { world, player } = this.ctx;
     this.mode = mode;
     this.state = 'live';
@@ -618,6 +619,64 @@ export class Game {
     if (Math.random() < 0.3) audio.ricochet(pan);
   }
 
+  // ---- lock-on assist: picks the enemy nearest your crosshair (with line of sight) and pulls the aim onto it ----
+  _updateLock(dt) {
+    const pl = this.ctx.player;
+    let box = this._lockBox || (this._lockBox = document.getElementById('lockBox'));
+    if (!box && pl.lockOn) { // desktop: build the brackets on first use (phones get them from touch.js)
+      const st = document.createElement('style');
+      st.textContent = `#lockBox{position:fixed;z-index:4;pointer-events:none;display:none;transform:translate(-50%,-50%)}
+        #lockBox i{position:absolute;width:22%;height:22%;border:3px solid #ff3b3b}
+        #lockBox i:nth-child(1){left:0;top:0;border-right:0;border-bottom:0}#lockBox i:nth-child(2){right:0;top:0;border-left:0;border-bottom:0}
+        #lockBox i:nth-child(3){left:0;bottom:0;border-right:0;border-top:0}#lockBox i:nth-child(4){right:0;bottom:0;border-left:0;border-top:0}`;
+      document.head.appendChild(st);
+      box = document.createElement('div'); box.id = 'lockBox'; box.innerHTML = '<i></i><i></i><i></i><i></i>';
+      document.body.appendChild(box); this._lockBox = box;
+    }
+    const hide = () => { if (box && box.style.display !== 'none') box.style.display = 'none'; pl.lockTarget = null; };
+    if (!pl.lockOn || !pl.alive || this.state !== 'live') return hide();
+    const eye = pl.eyePos(), fwd = pl.forward;
+    const aimOf = (b) => { const c = b.chestPos, e = b.eyePos; return V3(c.x + (e.x - c.x) * 0.35, c.y + (e.y - c.y) * 0.35, c.z + (e.z - c.z) * 0.35); };
+    this._lockScan = (this._lockScan || 0) - dt;
+    const cur = pl.lockTarget;
+    if (this._lockScan <= 0 || !cur || !cur.alive) {
+      this._lockScan = 0.12;
+      const ray = this._lockRay || (this._lockRay = new THREE.Raycaster());
+      let best = null, bs = Infinity;
+      for (const b of this.bots) {
+        if (!b.alive || b.team !== 'enemy' || (b.spawnT !== undefined && b.spawnT < 0.7)) continue;
+        const a = aimOf(b), d = a.clone().sub(eye), dist = d.length();
+        if (dist > 90 || dist < 0.5) continue;
+        const ang = fwd.angleTo(d);
+        const limit = b === cur ? 1.1 : 0.75; // sticky once locked
+        if (ang > limit) continue;
+        ray.set(eye, d.normalize()); ray.far = dist - 0.3;
+        if (ray.intersectObjects(this.ctx.world.losMeshes, false).length) continue;
+        const score = ang + dist * 0.003 - (b === cur ? 0.25 : 0);
+        if (score < bs) { bs = score; best = b; }
+      }
+      pl.lockTarget = best;
+    }
+    const t = pl.lockTarget;
+    if (!t || !t.alive) return hide();
+    const a = aimOf(t), d = a.clone().sub(eye);
+    const wantYaw = Math.atan2(-d.x, -d.z), wantPitch = Math.atan2(d.y, Math.hypot(d.x, d.z));
+    const k = 1 - Math.exp(-11 * dt);
+    let dy = wantYaw - pl.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+    pl.yaw += dy * k;
+    pl.pitch += (wantPitch - pl.pitch) * k;
+    // red brackets on the target
+    if (box) {
+      const p = a.clone().project(this.ctx.camera);
+      if (p.z > 1 || Math.abs(p.x) > 1.2 || Math.abs(p.y) > 1.2) { box.style.display = 'none'; return; }
+      const dist = d.length(), sz = Math.max(46, Math.min(150, 260 / (dist * 0.12 + 1)));
+      box.style.display = 'block';
+      box.style.left = ((p.x * 0.5 + 0.5) * innerWidth) + 'px';
+      box.style.top = ((-p.y * 0.5 + 0.5) * innerHeight) + 'px';
+      box.style.width = box.style.height = sz + 'px';
+    }
+  }
+
   flashCrosshair(kind) {
     const ch = this.ctx.dom.crosshair;
     ch.classList.add(kind);
@@ -770,6 +829,7 @@ export class Game {
     // lobby cinematic: world animates (door, flyers, glass), no combat simulation
     if (this.state === 'menu') { this.ctx.fx.update(dt); return; }
     this.ctx.player.update(dt, this.time);
+    this._updateLock(dt);
     for (const b of this.bots) b.update(dt);
     this._updateBotGrenades(dt);
     this.ctx.fx.boltSystem.update(dt, this.ctx.fx);

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { COLORS, CONFIG } from './config.js';
 import { makeCharacter } from './models.js';
 import { makeSoldier, humansReady } from './humans.js';
+import { makeEnemyTag, updateTag } from './tags.js';
 import { WEAPONS } from './weapons.js';
 import { load } from './models.js';
 import { showDamageDir } from './grade.js';
@@ -23,9 +24,9 @@ const flameGeo = new THREE.ConeGeometry(0.09, 0.6, 8, 1, true);
 
 // Enemy archetypes — same rig, different tint, size and stats for visual variety.
 const ROLES = {
-  grunt: { armor: 0xc45a1e, hp: 1.0,  speed: 1.0,  scale: 1.0 },
-  heavy: { armor: 0x8e1d1d, hp: 1.4,  speed: 0.88, scale: 1.08 },
-  scout: { armor: 0xc7a91e, hp: 0.72, speed: 1.28, scale: 0.94 },
+  grunt: { armor: 0xb0302a, hp: 1.0,  speed: 1.0,  scale: 1.0 },   // dark red
+  heavy: { armor: 0x303038, hp: 1.4,  speed: 0.88, scale: 1.08 },  // black
+  scout: { armor: 0x7a2a46, hp: 0.72, speed: 1.28, scale: 0.94 },  // maroon
 };
 
 function buildBot(teamKey, name) {
@@ -41,7 +42,7 @@ function buildBot(teamKey, name) {
   const char = (humansReady() && makeSoldier({ gun, team: teamKey })) || makeCharacter(who, gun.char);
   if (char) {
     // tint the body armor per archetype so enemies read differently at a glance
-    for (const key of ['Enemy_Red', 'Hazmat_Main']) {
+    for (const key of isEnemy ? ['Enemy_Red', 'Hazmat_Main'] : []) { // allies keep their own (blue) look
       const m = char.mats[key];
       if (m && m.color) { m.color.setHex(role.armor); m.color.offsetHSL(0, 0.08, 0.02); }
     }
@@ -76,8 +77,10 @@ function buildBot(teamKey, name) {
   ring.rotation.x = -Math.PI / 2; ring.position.y = 0.035;
   group.add(shadow, ring);
   mark.visible = false; // no floating gem over the head
+  let tag = null;
+  if (isEnemy) { tag = makeEnemyTag(2.25); group.add(tag); }
   const gunId = teamKey === 'enemy' && gun.id === 'rifle' ? 'ak' : gun.id;
-  return { group, char, flames, mark, ring, shadow, gunId, role, roleKey };
+  return { group, char, flames, mark, ring, shadow, gunId, role, roleKey, tag };
 }
 
 const _ray = new THREE.Raycaster();
@@ -135,7 +138,7 @@ export class Bot {
     const built = buildBot(teamKey, name);
     this.group = built.group;
     this.char = built.char;
-    this.role = built.role; this.roleKey = built.roleKey;
+    this.role = built.role; this.roleKey = built.roleKey; this.tag = built.tag;
     this.speedMul = built.role.speed;
     this.speed = (3.4 + Math.random() * 0.8) * this.speedMul;
     this.hp = Math.round((teamKey === 'enemy' ? CONFIG.BOT_HP : CONFIG.ALLY_HP) * built.role.hp);
@@ -196,6 +199,7 @@ export class Bot {
   }
 
   _startDeath() {
+    if (this.tag) this.tag.visible = false;
     this.mark.visible = false;
     this.ring.visible = false;
     for (const f of this.flames) f.visible = false;
@@ -433,6 +437,7 @@ export class Bot {
   }
 
   _animate(dt, moving) {
+    if (this.tag) updateTag(this.tag, this.ctx.camera, this.pos);
     this.group.position.copy(this.pos);
     this.group.rotation.y = this.yaw;
     if (this.staggerT > 0) {

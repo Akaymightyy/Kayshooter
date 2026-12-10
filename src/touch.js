@@ -5,8 +5,11 @@ export function initTouch(player, game, dom) {
     || new URLSearchParams(location.search).has('touch'); // desktop preview of the phone UI
   if (!isTouch) return false;
 
+  // stick side: the walking stick is fixed and always visible; buttons go to the opposite side
+  let side = 'right';
+  try { side = localStorage.getItem('ks_stick_side') || 'right'; } catch (e) { /* ignore */ }
   const css = document.createElement('style');
-  css.textContent = `
+  const cssText = () => `
     html, body { touch-action: none; overscroll-behavior: none; -webkit-user-select: none; user-select: none; }
     #touchUI { position: fixed; inset: 0; z-index: 5; pointer-events: none; transition: opacity .3s; }
     #touchUI.dim { opacity: 0; }
@@ -14,26 +17,39 @@ export function initTouch(player, game, dom) {
       font: 700 12px/1 system-ui, sans-serif; letter-spacing: .08em; color: #eafffb;
       background: rgba(18,22,20,.55); border: 2px solid rgba(163,185,85,.75); pointer-events: auto; backdrop-filter: blur(3px); }
     #touchUI .tb.on { background: rgba(255,106,26,.6); }
-    #tbFire { right: 22px; bottom: 90px; width: 96px; height: 96px; border-color: #ff6a1a; font-size: 15px; box-shadow: 0 0 18px rgba(255,106,26,.35); }
-    #tbJump { right: 132px; bottom: 42px; width: 72px; height: 72px; }
-    #tbReload { right: 24px; bottom: 204px; width: 58px; height: 58px; }
-    #tbGren { right: 96px; bottom: 156px; width: 54px; height: 54px; }
-    #tbAim { right: 162px; bottom: 126px; width: 54px; height: 54px; }
-    #joyBase { position: absolute; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%;
-      border: 2px solid rgba(255,255,255,.35); background: rgba(255,255,255,.08); display: none; }
-    #joyBase::after { content: ''; position: absolute; inset: 26px; border-radius: 50%; border: 1px dashed rgba(255,255,255,.18); }
-    #joyKnob { position: absolute; width: 50px; height: 50px; left: 33px; top: 33px; border-radius: 50%;
-      background: rgba(163,185,85,.75); box-shadow: 0 0 12px rgba(163,185,85,.5); }
+    #tbFire { O: 22px; bottom: 90px; width: 96px; height: 96px; border-color: #ff6a1a; font-size: 15px; box-shadow: 0 0 18px rgba(255,106,26,.35); }
+    #tbJump { O: 132px; bottom: 42px; width: 72px; height: 72px; }
+    #tbLock { O: 24px; bottom: 204px; width: 62px; height: 62px; border-color: #ff3b3b; }
+    #tbLock.lk { background: rgba(255,59,59,.65); box-shadow: 0 0 18px rgba(255,59,59,.7); }
+    #tbGren { O: 96px; bottom: 156px; width: 54px; height: 54px; }
+    #tbAim { O: 162px; bottom: 126px; width: 54px; height: 54px; }
+    #tbSide { S: 60px; bottom: 184px; width: 38px; height: 38px; font-size: 18px; opacity: .55; }
+    #joyBase { position: absolute; S: 30px; bottom: 34px; width: 140px; height: 140px; border-radius: 50%; pointer-events: auto;
+      border: 2px solid rgba(255,255,255,.4); background: rgba(255,255,255,.1); }
+    #joyBase::after { content: ''; position: absolute; inset: 30px; border-radius: 50%; border: 1px dashed rgba(255,255,255,.2); }
+    #joyKnob { position: absolute; width: 58px; height: 58px; left: 39px; top: 39px; border-radius: 50%;
+      background: rgba(163,185,85,.8); box-shadow: 0 0 12px rgba(163,185,85,.5); }
+    #lockBox { position: fixed; z-index: 4; pointer-events: none; display: none; border: 0 solid #ff3b3b;
+      transform: translate(-50%,-50%); }
+    #lockBox i { position: absolute; width: 22%; height: 22%; border: 3px solid #ff3b3b; }
+    #lockBox i:nth-child(1) { left: 0; top: 0; border-right: 0; border-bottom: 0; }
+    #lockBox i:nth-child(2) { right: 0; top: 0; border-left: 0; border-bottom: 0; }
+    #lockBox i:nth-child(3) { left: 0; bottom: 0; border-right: 0; border-top: 0; }
+    #lockBox i:nth-child(4) { right: 0; bottom: 0; border-left: 0; border-top: 0; }
   `;
+  const applyCss = () => { css.textContent = cssText().replace(/\bS:/g, side + ':').replace(/\bO:/g, (side === 'right' ? 'left' : 'right') + ':'); };
+  applyCss();
   document.head.appendChild(css);
 
   const ui = document.createElement('div');
   ui.id = 'touchUI';
   ui.innerHTML = `
     <div id="joyBase"><div id="joyKnob"></div></div>
+    <div id="lockBox"><i></i><i></i><i></i><i></i></div>
     <div class="tb" id="tbFire" data-tb="fire">FIRE</div>
     <div class="tb" id="tbJump" data-tb="jump">JET</div>
-    <div class="tb" id="tbReload" data-tb="reload">RLD</div>
+    <div class="tb" id="tbLock" data-tb="lock">LOCK</div>
+    <div class="tb" id="tbSide" data-tb="side">⇄</div>
     <div class="tb" id="tbGren" data-tb="gren">GRN</div>
     <div class="tb" id="tbAim" data-tb="aim">AIM</div>`;
   document.body.appendChild(ui);
@@ -54,7 +70,8 @@ export function initTouch(player, game, dom) {
   const press = (k, down) => {
     if (k === 'fire') { player.mouseDown = down; if (down) buzz(8); }
     else if (k === 'jump') { player.onKey('Space', down); if (down) buzz(6); }
-    else if (k === 'reload' && down) { player.onKey('KeyR', true); buzz(14); }
+    else if (k === 'lock' && down) { player.lockOn = !player.lockOn; buzz(18); }
+    else if (k === 'side' && down) { side = side === 'right' ? 'left' : 'right'; try { localStorage.setItem('ks_stick_side', side); } catch (e) { /* ignore */ } applyCss(); }
     else if (k === 'gren' && down) { player.onKey('KeyG', true); buzz(14); }
     else if (k === 'aim' && down) { player.ads = !player.ads; buzz(8); }
     else if (/^w\d$/.test(k) && down) { player.switchWeapon(+k[1]); buzz(10); }
@@ -70,10 +87,13 @@ export function initTouch(player, game, dom) {
       if (btn) {
         roles.set(t.identifier, { type: 'btn', k: btn.dataset.tb, el: btn, lx: t.clientX, ly: t.clientY });
         btn.classList.add('on'); press(btn.dataset.tb, true);
-      } else if (t.clientX < innerWidth * 0.45 && ![...roles.values()].some((r) => r.type === 'move')) {
-        roles.set(t.identifier, { type: 'move', ox: t.clientX, oy: t.clientY });
-        joyBase.style.display = 'block'; joyBase.style.left = t.clientX + 'px'; joyBase.style.top = t.clientY + 'px';
+      } else if (el && el.closest && el.closest('#joyBase') && ![...roles.values()].some((r) => r.type === 'move')) {
+        const rc = joyBase.getBoundingClientRect();
+        roles.set(t.identifier, { type: 'move', ox: rc.left + rc.width / 2, oy: rc.top + rc.height / 2 });
         joyKnob.style.transform = 'translate(0,0)';
+        // the finger may land off-centre: start tracking right away
+        const dx0 = t.clientX - (rc.left + rc.width / 2), dy0 = t.clientY - (rc.top + rc.height / 2);
+        joyKnob.style.transform = `translate(${dx0}px,${dy0}px)`;
       } else {
         roles.set(t.identifier, { type: 'look', lx: t.clientX, ly: t.clientY });
       }
@@ -88,7 +108,7 @@ export function initTouch(player, game, dom) {
       if (!r) continue;
       if (r.type === 'move') {
         let dx = t.clientX - r.ox, dy = t.clientY - r.oy;
-        const len = Math.hypot(dx, dy), max = 52;
+        const len = Math.hypot(dx, dy), max = 56;
         if (len > max) { dx = dx / len * max; dy = dy / len * max; }
         joyKnob.style.transform = `translate(${dx}px,${dy}px)`;
         // analog vector with a small dead zone
@@ -115,10 +135,14 @@ export function initTouch(player, game, dom) {
       roles.delete(t.identifier);
       if (r.type === 'move') {
         player.touchMove = null;
-        joyBase.style.display = 'none';
+        joyKnob.style.transform = 'translate(0,0)';
       } else if (r.type === 'btn') { r.el.classList.remove('on'); press(r.k, false); }
     }
   };
+  setInterval(() => { // lock button mirrors player.lockOn (also reset when a round starts)
+    const b = document.getElementById('tbLock');
+    if (b) b.classList.toggle('lk', !!player.lockOn);
+  }, 150);
   window.addEventListener('touchend', end);
   window.addEventListener('touchcancel', end);
   return true;
