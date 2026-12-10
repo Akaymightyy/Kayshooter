@@ -3,8 +3,10 @@ const KEY = 'ks_settings_v1';
 const QUALITY = { low: 0.65, med: 0.9, high: 1.35, ultra: 2.0 };
 
 export function initSettings({ composer, bloom, audio, player, world, renderer, bodycam }) {
-  let s = { quality: matchMedia('(pointer: coarse)').matches ? 'med' : 'high', bloom: true, shadows: true, glass: true, bodycam: false, volume: 85, sens: 100 };
+  let s = { quality: matchMedia('(pointer: coarse)').matches ? 'med' : 'high', bloom: true, shadows: true, glass: true, bodycam: true, bcv: 2, volume: 85, sens: 100 };
   try { s = { ...s, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch (e) { /* ignore */ }
+  // one-time: players who saved settings before the bodycam look existed get it switched on
+  if (s.bcv !== 2) { s.bcv = 2; s.bodycam = true; }
 
   const applyShadows = () => {
     if (!renderer || !world) return;
