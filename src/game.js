@@ -129,12 +129,12 @@ export class Game {
     world.setZombieNight(on);
     audio.horrorBed(on);
     if (!this.flash) {
-      this.flash = new THREE.SpotLight(0xfff1d6, 0, 70, 0.5, 0.55, 2);
+      this.flash = new THREE.SpotLight(0xfff1d6, 0, 60, 0.42, 0.75, 1.7);
       this.flash.position.set(0.12, -0.12, 0);
       this.flash.target.position.set(0, 0, -6);
       camera.add(this.flash, this.flash.target);
     }
-    this.flash.intensity = on ? 320 : 0;
+    this.flash.intensity = on ? 95 : 0; // soft beam: 320 blew out crates and zombies to white
   }
 
   _spawnZombieMode() {

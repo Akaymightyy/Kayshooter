@@ -16,6 +16,11 @@ License: https://creativecommons.org/publicdomain/zero/1.0/
 
 ## Sound effects (`public/audio/`)
 
+Realistic soldiers and infected: the **Vanguard** character (`public/models/characters/mx-vanguard.glb`) comes from the three.js examples
+(https://github.com/mrdoob/three.js/blob/dev/examples/models/gltf/Soldier.glb), a Mixamo/Adobe character. Mixamo characters are free to use in
+games and apps (including commercial), but may not be redistributed as stand-alone assets. Poses, gun holding (IK), death falls and the zombie blood
+textures are generated in code (`src/humans.js`).
+
 Gunshot recordings come from **The Free Firearm Sound Library** by **Ben Jaszczak et al.**
 (CC0 1.0, public domain; Kickstarter project "The Firearm Sound Library"), via the mirror
 https://github.com/buddingmonkey/FreeFirearmsSFXLibrary. Single shots were cut, level-matched and

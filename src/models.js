@@ -12,14 +12,24 @@ loader.setDRACOLoader(draco);
 const cache = new Map();
 const BASE = import.meta.env.BASE_URL + 'models/';
 
+const resolved = new Map();
 export function load(path) {
-  if (!cache.has(path)) cache.set(path, loader.loadAsync(BASE + path + '.glb'));
+  if (!cache.has(path)) cache.set(path, loader.loadAsync(BASE + path + '.glb').then((g) => { resolved.set(path, g); return g; }));
   return cache.get(path);
 }
+export const loadedGltf = (path) => resolved.get(path) || null;
 
 /** Gun lying along -Z (muzzle forward), centred, `len` metres long. */
 export async function loadGun(w) {
-  const src = (await load('weapons/' + w.file)).scene.clone(true);
+  return buildGun((await load('weapons/' + w.file)), w);
+}
+/** Same as loadGun but synchronous (the weapon files are preloaded). Null if not loaded yet. */
+export function gunSync(w) {
+  const g = resolved.get('weapons/' + w.file);
+  return g ? buildGun(g, w) : null;
+}
+function buildGun(gltf, w) {
+  const src = gltf.scene.clone(true);
   // the source materials are near-black: lift them so the gun reads clearly
   src.traverse((o) => {
     if (!o.isMesh) return;
@@ -58,6 +68,7 @@ export function preload() {
   return Promise.all([
     ...CHARACTERS.map(async (n) => { chars[n] = await load('characters/q-toonshooter-character-' + n); }),
     ...WEAPONS.map((w) => load('weapons/' + w.file)),
+    load('characters/mx-vanguard').catch((e) => console.warn('vanguard load failed', e)),
   ]);
 }
 

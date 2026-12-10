@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { COLORS, CONFIG } from './config.js';
 import { makeCharacter } from './models.js';
+import { makeSoldier, humansReady } from './humans.js';
 import { WEAPONS } from './weapons.js';
 import { load } from './models.js';
 import { showDamageDir } from './grade.js';
@@ -36,7 +37,8 @@ function buildBot(teamKey, name) {
   const role = ROLES[roleKey];
   const who = teamKey === 'ally' ? 'soldier' : (n % 3 === 0 ? 'hazmat' : 'enemy');
   const gun = WEAPONS[[0, 1, 2, 0, 3][(n - 1) % 5]];
-  const char = makeCharacter(who, gun.char);
+  // realistic armoured soldiers when their model is loaded, toon soldiers as a fallback
+  const char = (humansReady() && makeSoldier({ gun, team: teamKey })) || makeCharacter(who, gun.char);
   if (char) {
     // tint the body armor per archetype so enemies read differently at a glance
     for (const key of ['Enemy_Red', 'Hazmat_Main']) {
@@ -186,9 +188,11 @@ export class Bot {
   _play(name) {
     const c = this.char;
     if (!c || this.anim === name || !c.actions[name]) return;
+    if (c.actions[this.anim] && c.actions[this.anim] === c.actions[name]) { this.anim = name; c.onPlay?.(name); return; } // alias of the same clip
     c.actions[this.anim]?.fadeOut(0.15);
     c.actions[name].reset().fadeIn(0.15).play();
     this.anim = name;
+    c.onPlay?.(name);
   }
 
   _startDeath() {
@@ -204,6 +208,7 @@ export class Bot {
     this.deadT += dt;
     this.char?.mixer.update(dt);
     this.char?.headBone?.scale.setScalar(0.72);
+    this.char?.post?.(dt);
     // drop to the floor if killed mid-air
     const g = this.ctx.world.groundTop(this.pos.x, this.pos.z, this.pos.y + 0.5);
     if (g === -Infinity || this.pos.y > g) {
@@ -441,6 +446,7 @@ export class Bot {
     }
     this.char?.mixer.update(dt);
     this.char?.headBone?.scale.setScalar(0.72);
+    this.char?.post?.(dt);
     // footsteps
     if (moving && this.grounded) {
       this.stepT -= dt;
