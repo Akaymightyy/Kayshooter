@@ -149,7 +149,7 @@ export class World {
   }
 
   /** Blood-red dusk for Zombie Survival (on) / normal daylight (off). */
-  setZombieNight(on) {
+  setZombieNight(on, tint = 'red') {
     const u = this.skyDome.material.uniforms, fog = this.scene.fog;
     if (!this._day) {
       this._day = {
@@ -159,7 +159,14 @@ export class World {
       };
     }
     const d = this._day;
-    if (on) {
+    if (on && tint === 'blue') { // moonlit blue night (bodycam look)
+      u.top.value.set(0x03060f); u.horizon.value.set(0x182640);
+      fog.color.set(0x0b1222); fog.density = 0.0036;
+      this.sun.color.set(0x86a6e0); this.sun.intensity = 0.7;
+      this.hemi.intensity = 0.24;
+      this.scene.environmentIntensity = 0.16;
+      this.sunHalo.material.color.set(0x8fb4ff);
+    } else if (on) {
       u.top.value.set(0x06030a); u.horizon.value.set(0x4a120d);
       fog.color.set(0x2a0e0c); fog.density = 0.0046;
       this.sun.color.set(0xff6a3c); this.sun.intensity = 0.8;

@@ -126,8 +126,9 @@ export class Game {
 
   // ---- zombie survival ----
   _night(on) {
-    const { world, audio, camera } = this.ctx;
-    world.setZombieNight(on);
+    const { world, audio, camera, bodycam } = this.ctx;
+    const bc = !!(bodycam && bodycam.on);
+    world.setZombieNight(on || bc, on ? 'red' : 'blue');
     audio.horrorBed(on);
     if (!this.flash) {
       this.flash = new THREE.SpotLight(0xfff1d6, 0, 60, 0.42, 0.75, 1.7);
@@ -135,7 +136,7 @@ export class Game {
       this.flash.target.position.set(0, 0, -6);
       camera.add(this.flash, this.flash.target);
     }
-    this.flash.intensity = on ? 95 : 0; // soft beam: 320 blew out crates and zombies to white
+    this.flash.intensity = on ? 95 : bc ? 70 : 0; // soft beam: 320 blew out crates and zombies to white
   }
 
   _spawnZombieMode() {

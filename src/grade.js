@@ -13,19 +13,37 @@ export function makeGradePass(isTouch) {
       lowHp: { value: 0 },
       time: { value: 0 },
       grain: { value: isTouch ? 0 : 0.018 },
+      bodycam: { value: 0 },
     },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: `
-      uniform sampler2D tDiffuse; uniform float sat, contrast, warm, vignette, lowHp, time, grain;
+      uniform sampler2D tDiffuse; uniform float sat, contrast, warm, vignette, lowHp, time, grain, bodycam;
       varying vec2 vUv;
       void main() {
-        vec3 c = texture2D(tDiffuse, vUv).rgb;
+        vec3 c;
+        if (bodycam > 0.5) {
+          // wide-angle lens: barrel distortion, colour fringing at the edges, handheld wobble
+          vec2 q0 = vUv - 0.5;
+          float r2 = dot(q0, q0);
+          vec2 sh = vec2(sin(time * 1.9) + 0.6 * sin(time * 4.3), cos(time * 2.3) + 0.6 * cos(time * 3.7)) * 0.0011;
+          vec2 uv = 0.5 + q0 * (0.94 + 0.34 * r2) + sh;
+          vec2 ca = q0 * (0.004 + 0.012 * r2);
+          c = vec3(texture2D(tDiffuse, uv + ca).r, texture2D(tDiffuse, uv).g, texture2D(tDiffuse, uv - ca).b);
+        } else {
+          c = texture2D(tDiffuse, vUv).rgb;
+        }
         float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
         // low health: drain colour, heartbeat pulse
         float pulse = 0.5 + 0.5 * sin(time * 7.0);
         c = mix(vec3(l), c, sat * (1.0 - 0.65 * lowHp));
         c = (c - 0.18) * contrast + 0.18;           // contrast around mid grey (linear)
         c *= vec3(1.0 + warm, 1.0, 1.0 - warm);       // slightly warm highlights
+        if (bodycam > 0.5) {                           // cold, slightly crushed night footage
+          float lm = dot(c, vec3(0.2126, 0.7152, 0.0722));
+          c = mix(vec3(lm), c, 0.8);
+          c *= vec3(0.88, 0.98, 1.14);
+          c = pow(max(c, vec3(0.0)), vec3(1.08));
+        }
         vec2 q = vUv - 0.5;
         float v = smoothstep(0.25, 0.95, length(q * vec2(1.0, 0.9)));
         c *= 1.0 - v * (vignette + lowHp * (0.25 + 0.2 * pulse));

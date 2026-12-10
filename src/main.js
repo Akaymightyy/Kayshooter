@@ -11,6 +11,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { makeGradePass } from './grade.js';
+import { initBodycam } from './bodycam.js';
 
 import { CONFIG } from './config.js';
 import { World } from './world.js';
@@ -98,7 +99,8 @@ const touchMode = initTouch(player, game, dom);
 // real refraction glass on desktop, cheap blended glass on phones
 world.setGlassQuality(!touchMode);
 const gamepad = initGamepad(player, game);
-const settings = initSettings({ composer, bloom, audio: ctx.audio, player, world, renderer });
+const bodycam = initBodycam({ grade, game, ctx });
+const settings = initSettings({ composer, bloom, audio: ctx.audio, player, world, renderer, bodycam });
 initLobby(settings, ctx.missions);
 const hud = demoMode ? null : new Hud(ctx, dom, settings);
 
@@ -277,6 +279,7 @@ function loop() {
 
     updateDecor(dt);
     grade.uniforms.time.value += dt;
+    bodycam.update(dt);
     const lowK = game.state === 'live' ? Math.max(0, Math.min(1, (45 - player.hp) / 35)) : 0;
     grade.uniforms.lowHp.value += (lowK - grade.uniforms.lowHp.value) * Math.min(1, dt * 4);
     composer.render();
