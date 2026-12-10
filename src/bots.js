@@ -185,6 +185,7 @@ export class Bot {
     this.killer = killer || null; this.killedByPlayer = !!fromPlayer; // for the kill feed
     this.deadT = 0;
     this.ctx.fx.killEffect(this.chestPos.clone());
+    this.ctx.fx.bloodPool({ x: this.pos.x, z: this.pos.z, ground: this.pos.y });
     this._startDeath();
     this.ctx.game.onBotDeath(this, fromPlayer, false, killer);
   }
