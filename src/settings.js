@@ -3,10 +3,10 @@ const KEY = 'ks_settings_v1';
 const QUALITY = { low: 0.65, med: 0.9, high: 1.35, ultra: 2.0 };
 
 export function initSettings({ composer, bloom, audio, player, world, renderer, bodycam }) {
-  let s = { quality: matchMedia('(pointer: coarse)').matches ? 'med' : 'high', bloom: true, shadows: true, glass: true, bodycam: true, bcv: 2, volume: 85, sens: 100 };
+  let s = { quality: matchMedia('(pointer: coarse)').matches ? 'med' : 'high', bloom: true, shadows: true, glass: true, bodycam: false, bcv: 3, bcexp: 100, volume: 85, sens: 100 };
   try { s = { ...s, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch (e) { /* ignore */ }
-  // one-time: players who saved settings before the bodycam look existed get it switched on
-  if (s.bcv !== 2) { s.bcv = 2; s.bodycam = true; }
+  // one-time reset: bodycam is opt-in (an earlier build switched it on for everyone)
+  if (s.bcv !== 3) { s.bcv = 3; s.bodycam = false; }
 
   const applyShadows = () => {
     if (!renderer || !world) return;
@@ -29,7 +29,7 @@ export function initSettings({ composer, bloom, audio, player, world, renderer, 
     player.sens = s.sens / 100;
     applyShadows();
     applyGlass();
-    if (bodycam) bodycam.set(!!s.bodycam);
+    if (bodycam) { bodycam.set(!!s.bodycam); bodycam.setExposure(s.bcexp); }
   };
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { /* ignore */ } apply(); };
 
@@ -46,6 +46,7 @@ export function initSettings({ composer, bloom, audio, player, world, renderer, 
         <div class="seg" id="sGlass"><button data-v="1">On</button><button data-v="0">Off</button></div></div>
       <div class="row"><label>Bodycam night look</label>
         <div class="seg" id="sBodycam"><button data-v="1">On</button><button data-v="0">Off</button></div></div>
+      <div class="row"><label>Bodycam brightness <b id="sBcV"></b></label><input type="range" id="sBc" min="60" max="180" /></div>
       <div class="row"><label>Glow effects</label>
         <div class="seg" id="sBloom"><button data-v="1">On</button><button data-v="0">Off</button></div></div>
       <div class="row"><label>Volume <b id="sVolV"></b></label><input type="range" id="sVol" min="0" max="100" /></div>
@@ -60,6 +61,7 @@ export function initSettings({ composer, bloom, audio, player, world, renderer, 
     m.querySelectorAll('#sGlass button').forEach((b) => b.classList.toggle('on', (b.dataset.v === '1') === !!s.glass));
     m.querySelectorAll('#sBodycam button').forEach((b) => b.classList.toggle('on', (b.dataset.v === '1') === !!s.bodycam));
     m.querySelectorAll('#sBloom button').forEach((b) => b.classList.toggle('on', (b.dataset.v === '1') === !!s.bloom));
+    $('sBc').value = s.bcexp; $('sBcV').textContent = s.bcexp + '%';
     $('sVol').value = s.volume; $('sVolV').textContent = s.volume + '%';
     $('sSens').value = s.sens; $('sSensV').textContent = s.sens + '%';
   };
@@ -74,6 +76,7 @@ export function initSettings({ composer, bloom, audio, player, world, renderer, 
     save(); paint();
   });
   $('sVol').addEventListener('input', (e) => { s.volume = +e.target.value; save(); paint(); });
+  $('sBc').addEventListener('input', (e) => { s.bcexp = +e.target.value; save(); paint(); });
   $('sSens').addEventListener('input', (e) => { s.sens = +e.target.value; save(); paint(); });
 
   const open = () => { paint(); m.classList.add('open'); };
