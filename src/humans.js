@@ -309,7 +309,7 @@ export function makeSoldier({ gun, team }) {
       Death: fake(), HitReact: fake(), Jump: clips.Idle, Jump_Idle: clips.Idle,
     },
     onPlay(name) {
-      if (name === 'Death') { this.dying = 0.0001; mixer.timeScale = 0.25; }
+      if (name === 'Death') { this.dying = 0.0001; mixer.timeScale = 0.1; }
       else if (name === 'HitReact') this.flinch = 0.32;
       this.aimTarget = /Shoot/.test(name) ? 1 : 0;
     },
@@ -324,7 +324,7 @@ export function makeSoldier({ gun, team }) {
     char.t += dt;
     if (char.dying > 0) {
       char.dying += dt;
-      const k = Math.min(1, char.dying / 0.7);
+      const k = Math.min(1, char.dying / 0.38);
       const ease = 1 - Math.pow(1 - k, 3);
       upright.rotation.x = -ease * (Math.PI / 2 - 0.05);
       upright.position.y = ease * 0.16;
@@ -347,9 +347,10 @@ export function makeSoldier({ gun, team }) {
     gunNode.rotation.set(pitch, 0, 0);
     if (char.dying > 0.0001) {
       // limp: gun stays in the hands until the body drops
-      gunNode.position.y = THREE.MathUtils.lerp(cy, 0.2, Math.min(1, char.dying / 0.8));
+      gunNode.position.y = THREE.MathUtils.lerp(cy, 0.2, Math.min(1, char.dying / 0.45));
       return;
     }
+    if (char.lod) return; // far away: skip the arm IK (expensive, invisible at distance)
     root.updateMatrixWorld(true);
     // grip points in gun space (muzzle = +Z)
     const L = gunLen;
