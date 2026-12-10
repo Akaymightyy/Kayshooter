@@ -136,7 +136,7 @@ export class Game {
       this.flash.target.position.set(0, 0, -6);
       camera.add(this.flash, this.flash.target);
     }
-    this.flash.intensity = on ? 95 : bc ? 70 : 0; // soft beam: 320 blew out crates and zombies to white
+    this.flash.intensity = on ? 95 : bc ? 95 : 0; // soft beam: 320 blew out crates and zombies to white
   }
 
   _spawnZombieMode() {

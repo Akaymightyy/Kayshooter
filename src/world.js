@@ -173,11 +173,11 @@ export class World {
     }
     const d = this._day;
     if (on && tint === 'blue') { // moonlit blue night (bodycam look)
-      u.top.value.set(0x03060f); u.horizon.value.set(0x182640);
-      fog.color.set(0x0b1222); fog.density = 0.0036;
-      this.sun.color.set(0x86a6e0); this.sun.intensity = 0.7;
-      this.hemi.intensity = 0.24;
-      this.scene.environmentIntensity = 0.16;
+      u.top.value.set(0x03060f); u.horizon.value.set(0x24385c);
+      fog.color.set(0x101c34); fog.density = 0.0022;
+      this.sun.color.set(0x86a6e0); this.sun.intensity = 1.6;
+      this.hemi.intensity = 0.6;
+      this.scene.environmentIntensity = 0.38;
       this.sunHalo.material.color.set(0x8fb4ff);
       u.cloudCol.value.set(0x1c2740); u.stars.value = 1;
     } else if (on) {
