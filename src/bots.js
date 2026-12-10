@@ -574,6 +574,15 @@ export class Bot {
       if (d < 1.0) {
         this.patrolIdx = (this.patrolIdx + 1) % this.patrolPts.length;
       }
+    } else {
+      // nothing to do: go and find the fight instead of standing around like a statue
+      this.huntT = (this.huntT || 0) - dt;
+      if (this.huntT <= 0 || !this.huntPt) { this.huntT = 4 + Math.random() * 3; this.huntPt = this._huntPoint(); }
+      if (this.huntPt) {
+        const d = this._moveToward(this.huntPt, dt, 0.85);
+        moving = d > 1.2;
+        if (d < 2) this.huntT = 0;
+      }
     }
 
     // separation from other bots
@@ -590,6 +599,14 @@ export class Bot {
 
     this._applyPhysics(dt);
     this._animate(dt, moving);
+  }
+
+  _huntPoint() {
+    const game = this.ctx.game, pl = this.ctx.player;
+    const foes = game.bots.filter((b) => b.alive && b.team !== this.team);
+    if (this.team === 'enemy' && pl.alive && (!foes.length || Math.random() < 0.5)) return V3(pl.pos.x, pl.pos.y, pl.pos.z);
+    if (foes.length) { const f = foes[Math.floor(Math.random() * foes.length)]; return V3(f.pos.x, f.pos.y, f.pos.z); }
+    return null;
   }
 
   startPush(path) {
