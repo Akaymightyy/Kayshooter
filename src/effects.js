@@ -329,6 +329,27 @@ export class Effects {
     }
     this.holeIdx = 0;
 
+    // blood pools / splatter on the ground where enemies fall (stay for a long while)
+    this.blood = [];
+    const bc = document.createElement('canvas');
+    bc.width = bc.height = 128;
+    const bg = bc.getContext('2d');
+    for (let i = 0; i < 22; i++) {
+      const a = Math.random() * 6.28, d = Math.random() * 44, r = 3 + Math.random() * (i < 6 ? 22 : 7);
+      const g = bg.createRadialGradient(64 + Math.cos(a) * d, 64 + Math.sin(a) * d, 0, 64 + Math.cos(a) * d, 64 + Math.sin(a) * d, r);
+      g.addColorStop(0, 'rgba(105,6,8,.95)'); g.addColorStop(0.7, 'rgba(80,5,7,.85)'); g.addColorStop(1, 'rgba(60,4,6,0)');
+      bg.fillStyle = g; bg.beginPath(); bg.arc(64 + Math.cos(a) * d, 64 + Math.sin(a) * d, r, 0, 6.28); bg.fill();
+    }
+    const bloodMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(bc), transparent: true, opacity: 0, depthWrite: false,
+      polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+    for (let i = 0; i < 28; i++) {
+      const m = new THREE.Mesh(dGeo, bloodMat.clone());
+      m.visible = false; m.renderOrder = 2;
+      scene.add(m);
+      this.blood.push({ mesh: m, life: 0, grow: 0, size: 1 });
+    }
+    this.bloodIdx = 0;
+
     this.boltSystem = null; // wired by game
   }
 
@@ -381,6 +402,18 @@ export class Effects {
     d.mesh.scale.setScalar(size);
     d.mesh.material.opacity = 0.75;
     d.life = 0;
+  }
+
+  /** Dark blood pool on the ground that spreads out under a fallen body. */
+  bloodPool(pos) {
+    const b = this.blood[this.bloodIdx];
+    this.bloodIdx = (this.bloodIdx + 1) % this.blood.length;
+    b.mesh.visible = true;
+    b.mesh.position.set(pos.x + (Math.random() - 0.5) * 0.3, (pos.ground ?? 0) + 0.035 + this.bloodIdx * 0.0006, pos.z + (Math.random() - 0.5) * 0.3);
+    b.mesh.rotation.set(-Math.PI / 2, 0, Math.random() * 6.28);
+    b.size = 2.0 + Math.random() * 0.9; b.grow = 0; b.life = 0;
+    b.mesh.scale.setScalar(0.3);
+    b.mesh.material.opacity = 0.9;
   }
 
   /** Bullet hole + flying dust chips on any surface. */
@@ -594,6 +627,13 @@ export class Effects {
       h.life += dt;
       if (h.life > 25) h.mesh.visible = false;
       else if (h.life > 18) h.mesh.material.opacity = 1 - (h.life - 18) / 7;
+    }
+    for (const b of this.blood) {
+      if (!b.mesh.visible) continue;
+      b.life += dt;
+      if (b.grow < 1) { b.grow = Math.min(1, b.grow + dt / 4); b.mesh.scale.setScalar(0.3 + (b.size - 0.3) * (1 - (1 - b.grow) * (1 - b.grow))); }
+      if (b.life > 70) b.mesh.visible = false;
+      else if (b.life > 55) b.mesh.material.opacity = 0.9 * (1 - (b.life - 55) / 15);
     }
     for (const d of this.decals) {
       if (!d.mesh.visible) continue;

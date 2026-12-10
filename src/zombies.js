@@ -141,6 +141,7 @@ export class Zombie {
     this.alive = false;
     this.deadT = 0;
     this._flash(false);
+    this.ctx.fx.bloodPool({ x: this.pos.x, z: this.pos.z, ground: this.pos.y });
     const cp = this.chestPos.clone();
     for (let i = 0; i < 3; i++) this.ctx.fx.impact(cp, V3(Math.random() - 0.5, 0.6, Math.random() - 0.5).normalize(), 0x7a0808);
     const { pan, vol } = this.ctx.game.spatial(this.pos);
