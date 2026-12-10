@@ -256,7 +256,7 @@ function loop() {
   requestAnimationFrame(loop);
   try {
     const rawDt = clock.getDelta();
-    let dt = Math.min(rawDt, 0.033);
+    let dt = Math.min(rawDt, 0.05);
     adaptQuality(rawDt);
 
     gamepad.update(dt);

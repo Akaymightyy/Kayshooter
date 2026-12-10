@@ -223,7 +223,7 @@ export class Bot {
       if (g !== -Infinity && this.pos.y < g) this.pos.y = g;
       this.group.position.copy(this.pos);
     }
-    if (this.deadT > 5) this.ctx.game.removeBot(this);
+    if (this.deadT > 3.5) this.ctx.game.removeBot(this);
   }
 
   _canSee(targetPos) {
@@ -451,9 +451,15 @@ export class Bot {
       const act = this.char?.actions[this.anim];
       if (act) act.timeScale = moving ? THREE.MathUtils.clamp(Math.hypot(this.vel.x, this.vel.z) / 3.4, 0.7, 1.5) : 1;
     }
-    this.char?.mixer.update(dt);
-    this.char?.headBone?.scale.setScalar(0.72);
-    this.char?.post?.(dt);
+    if (this.char) {
+      const cp = this.ctx.camera.position;
+      const dx = this.pos.x - cp.x, dz = this.pos.z - cp.z;
+      const far = dx * dx + dz * dz > 1225; // > 35 m: cheaper animation
+      this.char.lod = far;
+      this._acc = (this._acc || 0) + dt;
+      this._skip = ((this._skip || 0) + 1) % 2;
+      if (!far || this._skip === 0) { this.char.mixer.update(this._acc); this.char.headBone?.scale.setScalar(0.72); this.char.post?.(this._acc); this._acc = 0; }
+    }
     // footsteps
     if (moving && this.grounded) {
       this.stepT -= dt;
