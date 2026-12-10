@@ -26,6 +26,7 @@ export class Player {
     this.mouseDown = false;
     this.fireCooldown = 0;
     this.reloadT = -1;
+    this.lockOn = false; this.lockTarget = null;
     this.inspectT = -1;
     this.boosting = false;
     this.sputtered = false;
@@ -167,6 +168,7 @@ export class Player {
     if (code === 'KeyQ') this.switchWeapon(this.wi + 1);
     if (code === 'KeyR') this.startReload();
     if (code === 'KeyF') this.startInspect();
+    if (code === 'KeyT') this.lockOn = !this.lockOn; // lock-on assist (T on keyboard, LOCK button on phones)
     if (code === 'KeyG') this.throwGrenade();
   }
 
@@ -285,6 +287,7 @@ export class Player {
     }
     const w = this.weapon;
     this.ammo--;
+    if (this.ammo <= 0) this._autoRel = 0.35; // empty: reload by itself (phones have no reload button)
     this.fireCooldown = w.interval;
     const muzzleWorld = this.vmToWorld(this.muzzleAnchor);
     const spread = w.spread * (this.ads ? 0.35 : 1);
@@ -384,6 +387,7 @@ export class Player {
   }
 
   update(dt, t) {
+    if (this._autoRel > 0) { this._autoRel -= dt; if (this._autoRel <= 0 && this.ammo <= 0) this.startReload(); }
     const world = this.ctx.world;
     const keys = this.keys;
 

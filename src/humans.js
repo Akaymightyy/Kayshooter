@@ -81,6 +81,7 @@ function createBase(height, team) {
   const s = height / (box.max.y - box.min.y);
   body.scale.multiplyScalar(s);
   body.position.y = -box.min.y * s;
+  body.rotation.y = Math.PI; // this rig faces -Z; the game's characters face +Z
   const root = new THREE.Group();
   const upright = new THREE.Group();
   upright.add(body);
@@ -245,7 +246,7 @@ export function makeSoldier({ gun, team }) {
     o.material = o.material.clone();
     if (o.name.includes('visor')) {
       mats.visor = o.material;
-      o.material.emissive = new THREE.Color(team === 'ally' ? 0x35e0d0 : 0xff5a2a);
+      o.material.emissive = new THREE.Color(team === 'ally' ? 0x35e0d0 : 0xff1a1a);
       o.material.emissiveIntensity = 1.4;
     } else {
       mats.Enemy_Red = o.material; // bots.js tints this one per archetype
@@ -260,6 +261,7 @@ export function makeSoldier({ gun, team }) {
   const s = 1.85 / (box.max.y - box.min.y);
   body.scale.multiplyScalar(s);
   body.position.y = -box.min.y * s;
+  body.rotation.y = Math.PI; // this rig faces -Z; the game's characters face +Z
 
   // outer group: whole-body effects (death fall). Gun lives here in metres, facing +Z.
   const root = new THREE.Group();

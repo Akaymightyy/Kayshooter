@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { CONFIG } from './config.js';
 import { makeCreature } from './models.js';
 import { makeZombieHuman, humansReady } from './humans.js';
+import { makeEnemyTag, updateTag } from './tags.js';
 
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 
@@ -66,6 +67,8 @@ export class Zombie {
     }
     this.group = new THREE.Group();
     if (this.char) this.group.add(this.char.model);
+    this.tag = makeEnemyTag(T.h + 0.35);
+    this.group.add(this.tag);
     ctx.scene.add(this.group);
     this.group.position.copy(this.pos);
     this.group.rotation.y = this.yaw;
@@ -134,6 +137,7 @@ export class Zombie {
 
   die(fromPlayer, kickDir, killer) {
     if (!this.alive) return;
+    if (this.tag) this.tag.visible = false;
     this.alive = false;
     this.deadT = 0;
     this._flash(false);
@@ -342,6 +346,7 @@ export class Zombie {
     const rise = emerging ? (1 - this.spawnT / 0.7) * 1.7 * sc : 0;
     this.group.position.set(this.pos.x, this.pos.y - rise, this.pos.z);
     this.group.rotation.set(0, this.yaw, 0);
+    updateTag(this.tag, this.ctx.camera, this.pos);
     if (this.char) {
       const far = this.ctx.camera.position.distanceToSquared(this.pos) > 1600;
       if (far) { this.skip = (this.skip + 1) % 3; this._acc = (this._acc || 0) + dt; if (this.skip === 0) { this.char.mixer.update(this._acc); this.char.post?.(this._acc); this._acc = 0; } }
