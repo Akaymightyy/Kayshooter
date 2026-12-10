@@ -50,8 +50,8 @@ export function initBodycam({ grade, game, ctx }) {
     if (on === self.on && U.bodycam.value === (on ? 1 : 0)) return;
     self.on = on;
     U.bodycam.value = on ? 1 : 0;
-    U.grain.value = on ? 0.05 : base.grain;
-    U.vignette.value = on ? 0.5 : base.vignette;
+    U.grain.value = on ? 0.016 : base.grain;
+    U.vignette.value = on ? 0.3 : base.vignette;
     document.body.classList.toggle('bc', on);
     if (!on) { ov.classList.remove('show'); sc.classList.remove('show'); }
     ctx.world.setYard(on); // container yard map dressing

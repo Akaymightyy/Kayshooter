@@ -26,8 +26,8 @@ export function makeGradePass(isTouch) {
           vec2 q0 = vUv - 0.5;
           float r2 = dot(q0, q0);
           vec2 sh = vec2(sin(time * 1.9) + 0.6 * sin(time * 4.3), cos(time * 2.3) + 0.6 * cos(time * 3.7)) * 0.0011;
-          vec2 uv = 0.5 + q0 * (0.94 + 0.34 * r2) + sh;
-          vec2 ca = q0 * (0.004 + 0.012 * r2);
+          vec2 uv = 0.5 + q0 * (0.97 + 0.14 * r2) + sh;
+          vec2 ca = q0 * (0.0012 + 0.003 * r2);
           c = vec3(texture2D(tDiffuse, uv + ca).r, texture2D(tDiffuse, uv).g, texture2D(tDiffuse, uv - ca).b);
         } else {
           c = texture2D(tDiffuse, vUv).rgb;
@@ -40,9 +40,8 @@ export function makeGradePass(isTouch) {
         c *= vec3(1.0 + warm, 1.0, 1.0 - warm);       // slightly warm highlights
         if (bodycam > 0.5) {                           // cold, slightly crushed night footage
           float lm = dot(c, vec3(0.2126, 0.7152, 0.0722));
-          c = mix(vec3(lm), c, 0.8);
-          c *= vec3(0.88, 0.98, 1.14);
-          c = pow(max(c, vec3(0.0)), vec3(1.08));
+          c = mix(vec3(lm), c, 0.9);
+          c *= vec3(0.94, 1.02, 1.14) * 1.3;
         }
         vec2 q = vUv - 0.5;
         float v = smoothstep(0.25, 0.95, length(q * vec2(1.0, 0.9)));
