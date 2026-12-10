@@ -34,6 +34,7 @@ export function initBodycam({ grade, game, ctx }) {
     U.grain.value = on ? 0.05 : base.grain;
     U.vignette.value = on ? 0.5 : base.vignette;
     if (!on) ov.classList.remove('show');
+    ctx.world.setYard(on); // container yard map dressing
     game._night(game.state === 'live' && game.mode === 'zom'); // re-apply moonlit blue night
   };
 
