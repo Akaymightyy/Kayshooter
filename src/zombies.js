@@ -1,20 +1,22 @@
 // Zombie enemies for Zombie Survival.
-// Models: [FREE] 3D Zombies Pack by Polyy.AI — CC0 1.0 (see CREDITS.md).
-// Clips available per model: Zombie Attack, Zombie Reach, Zombie Idle, Zombie Shamble, Zombie Drag.
-// Death / hit reactions are procedural (topple + flash) since the pack ships no Death clip.
+// Models: rigged zombie characters shipped in public/models/zombie/ (see CREDITS.md).
+// Clips per model: Walk, Run, Idle, Punch, Idle_Attack, Run_Attack, HitReact, Death, Crawl, Jump…
+// (zombie_ribcage has no attack clip — it lunges procedurally; zombie_arm has no Idle_Attack).
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
 import { makeCreature } from './models.js';
 
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 
+// 6 enemy classes mapped across the 4 rigged models: each type gets its own tint,
+// height, gait and voice pitch so shared bodies still read as distinct enemies.
 export const ZOMBIE_TYPES = {
-  walker:  { file: 'zombie_cop',         label: 'WALKER',  hp: 110, speed: 2.2, dmg: 14, h: 1.85, gait: 1.5,  walk: 'Zombie Shamble', run: 'Zombie Shamble', attacks: ['Zombie Attack', 'Zombie Reach'], pitch: 0.95 },
-  husk:    { file: 'zombie_ragged',      label: 'HUSK',    hp: 80,  speed: 2.6, dmg: 11, h: 1.8,  gait: 1.7,  walk: 'Zombie Shamble', run: 'Zombie Shamble', attacks: ['Zombie Reach', 'Zombie Attack'], pitch: 1.1 },
-  runner:  { file: 'zombie_runner',      label: 'RUNNER',  hp: 65,  speed: 4.7, dmg: 9,  h: 1.75, gait: 2.0,  walk: 'Zombie Shamble', run: 'Zombie Shamble', attacks: ['Zombie Reach', 'Zombie Attack'], pitch: 1.3 },
-  lurcher: { file: 'zombie_rotten_suit', label: 'LURCHER', hp: 90,  speed: 3.2, dmg: 12, h: 1.8,  gait: 1.4,  walk: 'Zombie Drag',    run: 'Zombie Shamble', attacks: ['Zombie Reach', 'Zombie Attack'], pitch: 1.05 },
-  heavy:   { file: 'zombie_butcher',     label: 'HEAVY',   hp: 190, speed: 2.4, dmg: 18, h: 2.0,  gait: 1.4,  walk: 'Zombie Shamble', run: 'Zombie Shamble', attacks: ['Zombie Attack', 'Zombie Reach'], pitch: 0.75 },
-  brute:   { file: 'zombie_bloater',     label: 'BRUTE',   hp: 360, speed: 1.9, dmg: 26, h: 2.15, gait: 1.3,  walk: 'Zombie Shamble', run: 'Zombie Shamble', attacks: ['Zombie Reach', 'Zombie Attack'], pitch: 0.6 },
+  walker:  { file: 'zombie_basic',   label: 'WALKER',  hp: 110, speed: 2.2, dmg: 14, h: 1.85, gait: 1.6,  walk: 'Walk', run: 'Walk', attacks: ['Punch', 'Idle_Attack'], tint: 0x5f8f4a, tintK: 0.55, pitch: 0.95 },
+  husk:    { file: 'zombie_arm',     label: 'HUSK',    hp: 80,  speed: 2.6, dmg: 11, h: 1.8,  gait: 1.7,  walk: 'Walk', run: 'Walk', attacks: ['Punch', 'Run_Attack'],   tint: 0x8a8f96, tintK: 0.6,  pitch: 1.1 },
+  runner:  { file: 'zombie_ribcage', label: 'RUNNER',  hp: 65,  speed: 4.7, dmg: 9,  h: 1.75, gait: 3.3,  walk: 'Walk', run: 'Run',  attacks: ['Punch'],                 tint: 0x9aa25f, tintK: 0.5,  pitch: 1.3 },
+  lurcher: { file: 'zombie_basic',   label: 'LURCHER', hp: 90,  speed: 3.2, dmg: 12, h: 1.8,  gait: 1.95, walk: 'Walk', run: 'Walk', attacks: ['Punch', 'Idle_Attack'],  tint: 0x9f8f35, tintK: 0.62, pitch: 1.05 },
+  heavy:   { file: 'zombie_chubby',  label: 'HEAVY',   hp: 190, speed: 2.4, dmg: 18, h: 2.0,  gait: 1.5,  walk: 'Walk', run: 'Walk', attacks: ['Punch', 'Idle_Attack'],  tint: 0x8f3a35, tintK: 0.55, pitch: 0.75 },
+  brute:   { file: 'zombie_chubby',  label: 'BRUTE',   hp: 360, speed: 1.9, dmg: 26, h: 2.15, gait: 1.45, walk: 'Walk', run: 'Walk', attacks: ['Punch', 'Idle_Attack'],  tint: 0x6f1a1a, tintK: 0.72, pitch: 0.6 },
 };
 
 export class Zombie {
@@ -55,13 +57,17 @@ export class Zombie {
     this._cp = V3(0, 0, 0);
 
     this.char = makeCreature(T.file, T.h);
+    if (this.char && T.tint) {
+      // tint this instance's unique materials so shared bodies read as different types
+      const tc = new THREE.Color(T.tint);
+      for (const m of this.char.mats) if (m.color) m.color.lerp(tc, T.tintK ?? 0.5);
+    }
     this.group = new THREE.Group();
     if (this.char) this.group.add(this.char.model);
     ctx.scene.add(this.group);
     this.group.position.copy(this.pos);
     this.group.rotation.y = this.yaw;
     this._play(T.walk, { fade: 0 });
-    this._moveAct = this.char && this.char.actions[T.walk];
   }
 
   get chestPos() { return this._cp.set(this.pos.x, this.pos.y + 1.15 * this.sc, this.pos.z); }
@@ -105,9 +111,10 @@ export class Zombie {
     const fx = this.ctx.fx;
     fx.impact(hitPos, V3(0, 0.4, 0.9).normalize(), 0x8a0b0b);
     if (this.hp > 0 && dmg > 12) {
-      // procedural hurt feedback: red flash + slight shove (the pack has no hit clip)
+      // hurt feedback: red flash + stagger (HitReact clip when the model has one) + slight shove
       this.flashT = 0.14;
-      this.hurtT = 0.28;
+      this.hurtT = 0.35;
+      this.hitReactT = 0.45;
       if (kickDir) { this.vel.x += kickDir.x * 1.6; this.vel.z += kickDir.z * 1.6; }
     }
     if (this.hp <= 0) this.die(fromPlayer, kickDir, killer);
@@ -132,9 +139,13 @@ export class Zombie {
     for (let i = 0; i < 3; i++) this.ctx.fx.impact(cp, V3(Math.random() - 0.5, 0.6, Math.random() - 0.5).normalize(), 0x7a0808);
     const { pan, vol } = this.ctx.game.spatial(this.pos);
     this.ctx.audio.zombieDie(pan, vol, this.cfg.pitch);
-    // freeze current pose, then topple in _updateDeath — fall along the killing shot's direction
-    const act = this.char && this.char.actions[this.anim];
-    if (act) { act.paused = true; }
+    // real Death clip when the model ships one, else freeze pose and topple in _updateDeath
+    const death = this._clip('Death');
+    if (death) { this.deathClip = true; this._play(death, { once: true, fade: 0.08 }); }
+    else {
+      const act = this.char && this.char.actions[this.anim];
+      if (act) { act.paused = true; }
+    }
     this.toppleYaw = kickDir ? Math.atan2(kickDir.x, kickDir.z) : this.yaw;
     this.group.rotation.order = 'YXZ';
     this.toppleDir = 1;
@@ -144,17 +155,19 @@ export class Zombie {
   _updateDeath(dt) {
     this.deadT += dt;
     this.char?.mixer.update(dt);
-    // procedural topple: pitch the whole body into a lying pose around the feet pivot
-    const dir = this.toppleDir || 1;
-    this.group.rotation.y = this.toppleYaw ?? this.yaw;
-    if (this.deadT < 0.6) {
-      const t = Math.min(1, this.deadT / 0.55);
-      const k = 1 - Math.pow(1 - t, 3); // easeOutCubic
-      this.group.rotation.x = 1.5 * dir * k;
-      this.group.position.y = this.pos.y + 0.18 * this.sc * Math.sin(k * Math.PI); // lift over the arc so it doesn't clip
-    } else {
-      this.group.rotation.x = 1.5 * dir;
-      if (this.deadT < 1.2) this.group.position.y = this.pos.y; // settle after the small bounce
+    if (!this.deathClip) {
+      // procedural topple: pitch the whole body into a lying pose around the feet pivot
+      const dir = this.toppleDir || 1;
+      this.group.rotation.y = this.toppleYaw ?? this.yaw;
+      if (this.deadT < 0.6) {
+        const t = Math.min(1, this.deadT / 0.55);
+        const k = 1 - Math.pow(1 - t, 3); // easeOutCubic
+        this.group.rotation.x = 1.5 * dir * k;
+        this.group.position.y = this.pos.y + 0.18 * this.sc * Math.sin(k * Math.PI); // lift over the arc so it doesn't clip
+      } else {
+        this.group.rotation.x = 1.5 * dir;
+        if (this.deadT < 1.2) this.group.position.y = this.pos.y; // settle after the small bounce
+      }
     }
     if (this.deadT > 0.45 && !this.thudded) {
       this.thudded = true;
@@ -254,6 +267,8 @@ export class Zombie {
         this.atkPhase = 0; this.dealt = false;
         const clip = this._clip(...this.cfg.attacks);
         if (clip) this._play(clip, { once: true, fade: 0.08 });
+        // visible lunge toward the target even when the model has no attack clip
+        this.vel.x += (dx / d) * 2.4; this.vel.z += (dz / d) * 2.4;
         const sp = game.spatial(this.pos);
         this.ctx.audio.zombieAttack(sp.pan, sp.vol);
       } else if (d > reach * 0.75 && this.hurtT <= 0) {
@@ -309,8 +324,13 @@ export class Zombie {
       const act = this.char && this.char.actions[this.cfg.walk];
       if (act) act.timeScale = 0.6;
     } else if (this.atkPhase < 0) {
-      const clip = moving ? this._moveClip() : 'Zombie Idle';
-      this._play(clip);
+      if (this.hitReactT > 0 && this._clip('HitReact')) {
+        this.hitReactT -= dt;
+        this._play('HitReact', { once: true, fade: 0.06 });
+      } else {
+        this.hitReactT = 0;
+        this._play(moving ? this._moveClip() : 'Idle');
+      }
     }
     const act = this.char && this.char.actions[this.anim];
     if (act && this.anim === this.cfg.walk || (act && this.anim === this.cfg.run)) {

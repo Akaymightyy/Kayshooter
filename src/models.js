@@ -105,9 +105,9 @@ export function makeCharacter(name, weaponNode) {
   return { model, mixer, actions, headBone, mats };
 }
 
-// ---------------- zombies (loaded on demand, Draco + WebP) ----------------
-// Models: [FREE] 3D Zombies Pack by Polyy.AI (CC0). See CREDITS.md.
-const ZOMBIE_FILES = ['zombie_cop', 'zombie_runner', 'zombie_rotten_suit', 'zombie_bloater', 'zombie_butcher', 'zombie_ragged'];
+// ---------------- zombies (loaded on demand) ----------------
+// Rigged zombie characters shipped in public/models/zombie/ (see CREDITS.md).
+const ZOMBIE_FILES = ['zombie_basic', 'zombie_arm', 'zombie_chubby', 'zombie_ribcage'];
 const zgltf = {};
 let zState = 'idle', zPromise = null;
 export function ensureZombies() {

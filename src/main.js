@@ -134,7 +134,7 @@ window.addEventListener('ks-exit', enterLobby);
 function startGame() {
   if (!assetsReady) return;
   if (!demoMode && getSelectedMode() === 'zom' && !zombiesReady()) {
-    // zombies download on demand (~2 MB): lock the button and deploy as soon as they're in
+    // zombies download on demand (~1.6 MB): lock the button and deploy as soon as they are in
     dom.startBtn.textContent = 'LOADING ZOMBIES…';
     dom.startBtn.disabled = true;
     ensureZombies().then(() => {
