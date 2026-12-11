@@ -282,11 +282,12 @@ export class Effects {
 
     // pooled flash lights
     this.lights = [];
-    for (let i = 0; i < 5; i++) {
+    // Lights stay 'visible' forever (intensity 0 when idle): toggling visibility changes the light count
+    // and makes three.js recompile every material = the stutter on each explosion / flash.
+    for (let i = 0; i < 3; i++) {
       const l = new THREE.PointLight(0xffffff, 0, 26, 1.8);
-      l.visible = false;
       scene.add(l);
-      this.lights.push({ light: l, life: 0, maxLife: 1, base: 0 });
+      this.lights.push({ light: l, life: 0, maxLife: 1, base: 0, on: false });
     }
 
     // scorch decals
@@ -381,8 +382,8 @@ export class Effects {
 
   _flash(pos, color, intensity, life, dist = 26) {
     for (const l of this.lights) {
-      if (l.light.visible) continue;
-      l.light.visible = true;
+      if (l.on) continue;
+      l.on = true;
       l.light.position.copy(pos);
       l.light.color.set(color);
       l.light.intensity = intensity;
@@ -615,10 +616,10 @@ export class Effects {
     }
 
     for (const l of this.lights) {
-      if (!l.light.visible) continue;
+      if (!l.on) continue;
       l.life += dt;
       const k = l.life / l.maxLife;
-      if (k >= 1) { l.light.visible = false; l.light.intensity = 0; continue; }
+      if (k >= 1) { l.on = false; l.light.intensity = 0; continue; }
       l.light.intensity = l.base * (1 - k) * (1 - k);
     }
 
