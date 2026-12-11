@@ -543,6 +543,9 @@ export function buildFacility(world, { lowEnd = false } = {}) {
   // door lookup: the door of room (s, i) is the one on the corridor wall at x = RX[i]
   const doorOf = (s, i) => doors.find((d) => d.axis === 'x' && Math.abs(d.fixed) === 2.75 && Math.sign(d.fixed) === s && Math.abs(d.at - RX[i]) < 0.01);
   for (const z of spawns.zombie) if (z.room) z.door = doorOf(z.room.s, z.room.i);
+  // soldiers that wait behind a closed room door and burst out when the player gets close
+  spawns.enemies[2].door = doorOf(-1, 3); spawns.enemies[3].door = doorOf(1, 3); spawns.enemies[4].door = doorOf(-1, 2);
+  spawns.ffaDoors = [null, null, doorOf(-1, 0), doorOf(1, 3), doorOf(1, 1), null, null, doorOf(-1, 2)];
 
   // ---------- runtime ----------
   const api = {

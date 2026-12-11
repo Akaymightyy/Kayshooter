@@ -141,6 +141,7 @@ export class Bot {
     this.role = built.role; this.roleKey = built.roleKey; this.tag = built.tag;
     this.speedMul = built.role.speed;
     this.speed = (3.4 + Math.random() * 0.8) * this.speedMul;
+    this.baseSpeed = this.speed;
     this.hp = Math.round((teamKey === 'enemy' ? CONFIG.BOT_HP : CONFIG.ALLY_HP) * built.role.hp);
     this.flames = built.flames;
     this.mark = built.mark;
@@ -166,6 +167,7 @@ export class Bot {
 
   takeDamage(dmg, hitPos, fromPlayer, head, kickDir, killer) {
     if (!this.alive) return;
+    if (this.dormant) this.ctx.game.burst(this);
     this.hp -= dmg;
     this.hurtT = 1.5;
     this.ctx.fx.impact(hitPos, V3(0, 0.4, 0.9).normalize(), this.T.accent);
@@ -526,6 +528,17 @@ export class Bot {
     if (!this.alive) {
       this._updateDeath(dt);
       return;
+    }
+    if (this.dormant) { // waiting behind a closed door: stand still until the player gets close
+      const dm = this.dormant, pl = this.ctx.player;
+      dm.t += dt;
+      const dx = pl.pos.x - dm.x, dz = pl.pos.z - dm.z;
+      if (dx * dx + dz * dz < dm.r * dm.r || dm.t > dm.wait) this.ctx.game.burst(this);
+      else { this.vel.x = this.vel.z = 0; this.yaw = dm.yaw; this._applyPhysics(dt); this._animate(dt, false); return; }
+    }
+    if (this.burstT > 0) { // just came through the door: sprint at the player for a moment
+      this.burstT -= dt;
+      if (this.burstT <= 0) this.speed = this.baseSpeed;
     }
     this.losT -= dt;
     if (this.losT <= 0) {
