@@ -149,6 +149,26 @@ export function initLobby(settings, missions) {
       <span class="mode-desc">${m.desc}</span>
       <span class="mode-tag ${m.ready ? 'ready' : ''}">${m.ready ? 'Ready' : 'Soon'}</span>
     </button>`).join('');
+  // map picker: spaceport (outdoor) or underground facility (indoor corridors and rooms)
+  if (!document.getElementById('mapPick')) {
+    const cur = (() => { try { return localStorage.getItem('ks_map') || 'port'; } catch (e) { return 'port'; } })();
+    const mp = document.createElement('div');
+    mp.id = 'mapPick';
+    mp.style.cssText = 'display:flex;gap:8px;align-items:center;margin:0 0 10px;max-width:420px;font:600 12px Rajdhani,system-ui,sans-serif;letter-spacing:.12em;color:#b7c0a0';
+    mp.innerHTML = '<span>MAP</span>' + [['port', 'SPACEPORT'], ['facility', 'FACILITY']].map(([id, n]) =>
+      `<button data-map="${id}" style="flex:1;padding:9px 6px;border-radius:8px;border:1px solid ${id === cur ? '#a3b955' : 'rgba(255,255,255,.18)'};background:${id === cur ? 'rgba(125,143,60,.28)' : 'rgba(0,0,0,.35)'};color:#eef2e0;font:inherit;letter-spacing:.12em">${n}</button>`).join('');
+    wrap.parentNode.insertBefore(mp, wrap);
+    mp.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-map]'); if (!b) return;
+      try { localStorage.setItem('ks_map', b.dataset.map); } catch (err) { /* ignore */ }
+      mp.querySelectorAll('[data-map]').forEach((x) => {
+        const on = x === b;
+        x.style.borderColor = on ? '#a3b955' : 'rgba(255,255,255,.18)';
+        x.style.background = on ? 'rgba(125,143,60,.28)' : 'rgba(0,0,0,.35)';
+      });
+      toast('MAP · ' + b.textContent);
+    });
+  }
   wrap.addEventListener('click', (e) => {
     const b = e.target.closest('.mode'); if (!b) return;
     const m = MODES.find((q) => q.id === b.dataset.i);
