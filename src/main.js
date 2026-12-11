@@ -42,6 +42,8 @@ const renderer = new THREE.WebGLRenderer({ antialias: !isTouch, powerPreference:
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, isTouch ? 1.5 : 1.75));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
+renderer.shadowMap.autoUpdate = false; // refreshed from the loop (every 2nd/3rd frame on phones)
+let shadowTick = 0;
 renderer.shadowMap.type = isTouch ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap; // soft edges on desktop
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.0;
@@ -282,6 +284,9 @@ function loop() {
     bodycam.update(dt);
     const lowK = game.state === 'live' ? Math.max(0, Math.min(1, (45 - player.hp) / 35)) : 0;
     grade.uniforms.lowHp.value += (lowK - grade.uniforms.lowHp.value) * Math.min(1, dt * 4);
+    // shadows are the heaviest pass: redraw them every 3rd frame on phones, every 2nd when the frame rate is low
+    shadowTick++;
+    renderer.shadowMap.needsUpdate = isTouch ? shadowTick % 3 === 0 : (rawDt > 0.022 ? shadowTick % 2 === 0 : true);
     composer.render();
     frameFails = 0;
   } catch (err) {
