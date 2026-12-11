@@ -281,7 +281,11 @@ export class Zombie {
       } else if (d > reach * 0.75 && this.hurtT <= 0) {
         let nx = dx / d, nz = dz / d;
         const fac = this.ctx.world.facility;
-        if (fac.on && d > 2.5 && !fac.clearLine(this.pos.x, this.pos.z, tgt.pos.x, tgt.pos.z)) {
+        if (!fac.on && this.pos.z < -26 && this.pos.x > -40 && this.pos.x < -10 && tgt.pos.z > -25) {
+          // inside the hangar: head for the door mouth first
+          const mx = -25 - this.pos.x, mz = -24.2 - this.pos.z, ml = Math.hypot(mx, mz) || 1;
+          nx = mx / ml; nz = mz / ml;
+        } else if (fac.on && d > 2.5 && !fac.clearLine(this.pos.x, this.pos.z, tgt.pos.x, tgt.pos.z)) {
           // indoors: no straight line to the target, follow the corridors/doors instead
           this.navT = (this.navT || 0) - dt;
           if (!this.nav || this.navT <= 0) { this.nav = fac.path(this.pos.x, this.pos.z, tgt.pos.x, tgt.pos.z); this.navT = 0.7; this.navI = 0; }

@@ -206,6 +206,11 @@ export class SoundEngine {
     o.stop(stop); lfo.stop(stop); n.stop(stop);
   }
   zombieDie(pan = 0, vol = 1, pitch = 1) { this.zombieGroan(pan, vol * 1.1, pitch * 0.78); }
+  doorBang(pan = 0, vol = 1) {
+    this._tone(0.22, { type: 'sine', f0: 120, f1: 45, gain: 0.55 * vol, at: 0 });
+    this._noise(0.16, { type: 'lowpass', freq: 800, gain: 0.4 * vol });
+    this._click({ f: 1100, gain: 0.3 * vol, low: 120 });
+  }
   zombieAttack(pan = 0, vol = 1) {
     this._noise(0.18, { type: 'bandpass', freq: 700, q: 1, gain: 0.2 * vol, pan });
     this._tone(0.14, { type: 'sawtooth', f0: 170, f1: 80, gain: 0.1 * vol, pan });

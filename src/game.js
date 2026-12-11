@@ -22,6 +22,7 @@ const ZOM_SPAWNS = [
   [-42, 0, 40], [-21, 0, 40], [0, 0, 40], [21, 0, 40], [42, 0, 40],
   [0, 0, -40], [21, 0, -40], [42, 0, -40],
   [34, 0, 22], [-40, 0, 28], [24, 0, -30], [38, 5, -12], [8, 4.2, 41],
+  [-27, 0, -31], [-23, 0, -31], [-25, 0, -34], // inside the hangar: the door rolls up and they pour out
 ];
 export class Game {
   constructor(ctx) {
@@ -62,6 +63,25 @@ export class Game {
   // ================= map =================
   /** Which map the player picked in the lobby ('port' = spaceport, 'facility'). */
   static mapChoice() { try { return localStorage.getItem('ks_map') || 'port'; } catch (e) { return 'port'; } }
+
+  /** A soldier waiting behind a door comes out: door slams open and he sprints at the player. */
+  burst(b) {
+    const dm = b.dormant; if (!dm) return;
+    b.dormant = null;
+    if (dm.door) this.ctx.world.facility.forceOpen(dm.door, 3.5);
+    if (dm.hangar) this.ctx.world.openHangarDoor();
+    const sp = this.spatial(b.pos);
+    this.ctx.audio.doorBang(sp.pan, Math.min(1, sp.vol * 1.4));
+    b.burstT = 2.6; b.speed = b.baseSpeed * 1.35;
+    const pp = this.ctx.player.pos;
+    b.huntPt = V3(pp.x, pp.y, pp.z); b.huntT = 3;
+    b.spawnT = 0;
+  }
+
+  /** Make a bot wait behind a door (facility room door, or the hangar door outdoors). */
+  _ambush(b, opts) {
+    b.dormant = { t: Math.random() * 3, wait: 24 + Math.random() * 8, yaw: 0, r: 9, ...opts };
+  }
 
   _applyMap(mode) {
     const { world, camera, bodycam } = this.ctx;
@@ -115,20 +135,25 @@ export class Game {
       return b;
     };
     if (fac) {
-      fac.spawns.enemies.forEach((e, i) => mk('enemy', e.p[0], e.p[1], e.p[2], 'E-' + (i + 1), e.patrol.map((q) => V3(q[0], q[1], q[2]))));
+      fac.spawns.enemies.forEach((e, i) => {
+        const bb = mk('enemy', e.p[0], e.p[1], e.p[2], 'E-' + (i + 1), e.patrol.map((q) => V3(q[0], q[1], q[2])));
+        if (e.door) this._ambush(bb, { door: e.door, x: e.door.x, z: e.door.z, yaw: Math.atan2(e.door.x - e.p[0], e.door.z - e.p[2]) });
+      });
       fac.spawns.allies.forEach((p, i) => mk('ally', p[0], p[1], p[2], 'A-' + (i + 1), []));
       this.pusher1 = this.pusher2 = null;
       this.pushersStarted = true;
       if (mode === 'dom') this._setupDom(mk, fac);
     } else {
     // beat 1: hangar entrance
-    mk('enemy', -25, 0, -27.5, 'E-1', [V3(-30, 0, -28), V3(-20, 0, -28)]);
+    const e1 = mk('enemy', -25, 0, -31, 'E-1', [V3(-30, 0, -31), V3(-20, 0, -31)]);
+    this._ambush(e1, { hangar: true, x: -25, z: -25.5, r: 30, wait: 22, yaw: 0 });
     // beat 2: behind shuttle landing gear
     mk('enemy', -34.2, 0.5, 6.2, 'E-2', [V3(-33.5, 0.5, 6), V3(-35.2, 0.5, 9.5)]);
     // beat 3: catwalk beside the fuel canister
     mk('enemy', 8, 4.2, 41, 'E-3', [V3(6, 4.2, 41), V3(12, 4.2, 41)]);
     // extra hostile covering the hangar mouth
-    mk('enemy', -16, 0, -27.5, 'E-6', [V3(-17, 0, -28), V3(-12, 0, -28)]);
+    const e6 = mk('enemy', -20, 0, -33, 'E-6', [V3(-21, 0, -33), V3(-16, 0, -33)]);
+    this._ambush(e6, { hangar: true, x: -25, z: -25.5, r: 30, wait: 22, yaw: 0 });
     // beat 5/7: pushers waiting on the east pad
     this.pusher1 = mk('enemy', 35, 5, -10, 'E-4', []);
     this.pusher2 = mk('enemy', 41, 5, -14, 'E-5', []);
@@ -143,7 +168,7 @@ export class Game {
     }
 
     // open hangar door shortly after start (teal glow beat)
-    if (!fac) setTimeout(() => { if (this.state === 'live') this.ctx.world.openHangarDoor(); }, 600);
+    if (!fac && (mode === 'ffa' || mode === 'train' || mode === 'zom')) setTimeout(() => { if (this.state === 'live') this.ctx.world.openHangarDoor(); }, 600);
 
     this.ctx.dom.crosshair.classList.add('on');
   }
@@ -241,7 +266,8 @@ export class Game {
       spot = { x, y: g, z };
     }
     if (!spot) return false;
-    if (spawnDoor) this.facZ.forceOpen(spawnDoor, 3.2); // the room door swings open as the horde comes through
+    if (!this.facZ && spot.z < -28 && spot.x > -40 && spot.x < -10) { this.ctx.world.openHangarDoor(); this.ctx.audio.doorBang(0, 0.8); }
+    if (spawnDoor) this.facZ.forceOpen(spawnDoor, 4.5); // the room door swings open as the horde comes through
     const z = new Zombie(this.ctx, this.waveQueue.pop(), spot.x, spot.y, spot.z, 'Z-' + (++this.zSeq), this.wave);
     this.bots.push(z);
     return true;
@@ -274,6 +300,8 @@ export class Game {
       const b = new Bot(this.ctx, 'enemy', s[0], s[1], s[2], 'F-' + (i + 1));
       b.kills = 0;
       b.patrolPts = fac ? [] : [V3(s[0], s[1], s[2]), V3(s[0] * 0.4, s[1], s[2] * 0.4)];
+      const dr = fac && fac.spawns.ffaDoors[i];
+      if (dr) this._ambush(b, { door: dr, x: dr.x, z: dr.z, yaw: Math.atan2(dr.x - s[0], dr.z - s[2]) });
       this.bots.push(b);
     });
     this.pusher1 = this.pusher2 = null;
