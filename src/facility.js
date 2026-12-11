@@ -553,10 +553,32 @@ export function buildFacility(world, { lowEnd = false } = {}) {
     },
     /** open a door for `hold` seconds even if nobody is next to it (used when enemies burst out of rooms) */
     forceOpen(d, hold = 2.5) { if (d) d.hold = Math.max(d.hold, hold); },
+    /** enemies pound on the shut door for `t` seconds, then tear it open (onEvent: 'bang' / 'slam') */
+    pound(d, t = 1.6) { if (d && !(d.pound > 0)) { d.pound = t; d.bt = 0; } },
+    kick(d, hold = 3.5) {
+      if (!d) return;
+      d.pound = 0; d.burst = 0.45; d.hold = Math.max(d.hold, hold);
+      d.pivot.rotation.y = 0;
+      if (api.onEvent) api.onEvent('slam', d);
+    },
+    onEvent: null,
+    nearestDoor(x, z, maxD = 5) {
+      let best = null, bd = maxD * maxD;
+      for (const d of doors) { const q = (d.x - x) ** 2 + (d.z - z) ** 2; if (q < bd) { bd = q; best = d; } }
+      return best;
+    },
     update(dt, actors) {
       for (const d of doors) {
+        if (d.pound > 0) { // being pounded: stays shut and rattles, then bursts open
+          d.pound -= dt; d.bt -= dt;
+          if (d.bt <= 0) { d.bt = 0.3 + Math.random() * 0.12; if (api.onEvent) api.onEvent('bang', d); }
+          d.pivot.rotation.y = (Math.random() - 0.5) * 0.05;
+          if (d.pound <= 0) api.kick(d);
+          continue;
+        }
         let near = d.hold > 0;
         d.hold -= dt;
+        if (d.burst > 0) d.burst -= dt;
         if (!near) {
           for (const a of actors) {
             const dx = a.x - d.x, dz = a.z - d.z;
@@ -565,7 +587,7 @@ export function buildFacility(world, { lowEnd = false } = {}) {
         }
         d.want = near ? 1 : 0;
         if (d.open !== d.want) {
-          const sp = dt * 3.2;
+          const sp = dt * (d.burst > 0 ? 12 : 3.2);
           d.open = d.want > d.open ? Math.min(d.want, d.open + sp) : Math.max(d.want, d.open - sp * 0.6);
           const ang = d.open * 1.75 * d.swing * (d.axis === 'x' ? 1 : -1) * (d.axis === 'x' ? -1 : -1);
           d.pivot.rotation.y = ang;

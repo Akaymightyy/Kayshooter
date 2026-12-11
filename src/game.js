@@ -37,6 +37,10 @@ export class Game {
     this.waveQueue = [];
     this.wave = 0;
     this.zomKills = 0;
+    this.breaches = [];
+    this.hangarT = -1;
+    this.hangarClose = -1;
+    this.hangarBt = 0;
     this.domScore = { you: 0, foe: 0 };
 
     this.bots = [];
@@ -63,6 +67,11 @@ export class Game {
   /** Which map the player picked in the lobby ('port' = spaceport, 'facility'). */
   static mapChoice() { try { return localStorage.getItem('ks_map') || 'port'; } catch (e) { return 'port'; } }
 
+  /** Soldiers waiting inside the hangar: the horde-style pounding starts, then the door is torn open. */
+  hangarPound() {
+    if (this.hangarT < 0 && this.hangarClose < 0 && this.ctx.world.doorOpenT < 0) { this.hangarT = 1.9; this.hangarBt = 0; }
+  }
+
   _applyMap(mode) {
     const { world, camera, bodycam } = this.ctx;
     const want = Game.mapChoice() === 'facility';
@@ -70,7 +79,31 @@ export class Game {
     camera.far = want ? 150 : 1400;
     camera.updateProjectionMatrix();
     if (!want && bodycam) world.setYard(!!bodycam.on);
+    if (want) world.facility.onEvent = (type, d) => this._doorEvent(type, V3(d.x, 1.2, d.z));
     return want ? world.facility : null;
+  }
+
+  _doorEvent(type, pos) {
+    const { pan, vol } = this.spatial(pos);
+    if (type === 'bang') this.ctx.audio.doorBang(pan, Math.min(1, vol * 1.3));
+    else {
+      this.ctx.audio.doorSlam(pan, Math.min(1.2, vol * 1.5));
+      this.ctx.player.shake = Math.min(1.4, this.ctx.player.shake + 0.35 * vol);
+    }
+  }
+
+  /** enemies that start inside facility rooms break their door down a few seconds into the round */
+  _scheduleRoomBreaches(fac) {
+    const seen = new Set();
+    for (const b of this.bots) {
+      if (b.team === 'ally' || b.isZombie) continue;
+      const dz = Math.abs(b.pos.z);
+      if (dz < 3.4 || dz > 14 || Math.abs(b.pos.x - fac.OX) > 50) continue;
+      const d = fac.nearestDoor(b.pos.x, b.pos.z, 5.5);
+      if (!d || seen.has(d)) continue;
+      seen.add(d);
+      this.breaches.push({ t: 2.5 + Math.random() * 8, door: d });
+    }
   }
 
   // ================= round flow =================
@@ -122,13 +155,15 @@ export class Game {
       if (mode === 'dom') this._setupDom(mk, fac);
     } else {
     // beat 1: hangar entrance
-    mk('enemy', -25, 0, -27.5, 'E-1', [V3(-30, 0, -28), V3(-20, 0, -28)]);
+    const e1 = mk('enemy', -25, 0, -31, 'E-1', [V3(-30, 0, -31), V3(-20, 0, -31)]);
+    e1.dormant = { t: 0, wait: 22, r: 30, x: -25, z: -25.5, yaw: 0 };
     // beat 2: behind shuttle landing gear
     mk('enemy', -34.2, 0.5, 6.2, 'E-2', [V3(-33.5, 0.5, 6), V3(-35.2, 0.5, 9.5)]);
     // beat 3: catwalk beside the fuel canister
     mk('enemy', 8, 4.2, 41, 'E-3', [V3(6, 4.2, 41), V3(12, 4.2, 41)]);
     // extra hostile covering the hangar mouth
-    mk('enemy', -16, 0, -27.5, 'E-6', [V3(-17, 0, -28), V3(-12, 0, -28)]);
+    const e6 = mk('enemy', -20, 0, -33, 'E-6', [V3(-21, 0, -33), V3(-16, 0, -33)]);
+    e6.dormant = { t: 0, wait: 22, r: 30, x: -25, z: -25.5, yaw: 0 };
     // beat 5/7: pushers waiting on the east pad
     this.pusher1 = mk('enemy', 35, 5, -10, 'E-4', []);
     this.pusher2 = mk('enemy', 41, 5, -14, 'E-5', []);
@@ -142,8 +177,11 @@ export class Game {
     }
     }
 
-    // open hangar door shortly after start (teal glow beat)
-    if (!fac) setTimeout(() => { if (this.state === 'live') this.ctx.world.openHangarDoor(); }, 600);
+    this.breaches = []; this.hangarT = -1; this.hangarClose = -1;
+    if (fac && mode !== 'zom') this._scheduleRoomBreaches(fac);
+
+    // open hangar door shortly after start (teal glow beat); in zombie mode the horde bursts it open later
+    if (!fac && (mode === 'ffa' || mode === 'train')) setTimeout(() => { if (this.state === 'live') this.ctx.world.openHangarDoor(); }, 600);
 
     this.ctx.dom.crosshair.classList.add('on');
   }
@@ -223,28 +261,87 @@ export class Game {
       title: n >= 10 ? 'FINAL WAVE' : 'WAVE ' + n, sub: total + ' undead incoming' } }));
   }
 
+  _mkZombie(x, y, z, opts) {
+    const zb = new Zombie(this.ctx, this.waveQueue.pop(), x, y, z, 'Z-' + (++this.zSeq), this.wave, opts);
+    this.bots.push(zb);
+    return zb;
+  }
+
   _spawnOne() {
     const cap = matchMedia('(pointer: coarse)').matches ? 10 : 16;
     if (this.zombiesAlive() >= cap) return false;
     const pp = this.ctx.player.pos, world = this.ctx.world;
-    let spot = null;
     const fz = this.facZ ? this.facZ.spawns.zombie : null;
-    let spawnDoor = null;
+
+    // Spaceport: now and then the horde tears the hangar door open and pours out
+    if (!fz && this.wave >= 2 && this.hangarT < 0 && this.hangarClose < 0 && world.doorOpenT < 0 && Math.random() < 0.35
+        && !(pp.z < -22 && Math.abs(pp.x + 25) < 16)) {
+      const n = Math.min(this.waveQueue.length, 2 + Math.floor(this.wave / 3), cap - this.zombiesAlive());
+      let made = 0;
+      for (let k = 0; k < n; k++) {
+        const x = -25 + (Math.random() - 0.5) * 14, z = -33 - Math.random() * 5;
+        const g = world.groundTop(x, z, 2);
+        if (g === -Infinity) continue;
+        this._mkZombie(x, g, z, { noRise: true, hold: 2.1 + 0.1 * k });
+        made++;
+      }
+      if (made) { this.hangarT = 2.1; this.hangarBt = 0; return true; }
+    }
+
+    let spot = null, spawnDoor = null;
     for (let tries = 0; tries < 14 && !spot; tries++) {
       const fe = fz ? fz[(Math.random() * fz.length) | 0] : null;
       const c = fe ? fe.p : ZOM_SPAWNS[(Math.random() * ZOM_SPAWNS.length) | 0];
+      if (fe && fe.door && (fe.door.pound > 0 || fe.door.hold > 0.4)) continue; // that door is already busy
       const x = c[0] + (Math.random() - 0.5) * (fe ? 3 : 6), z = c[2] + (Math.random() - 0.5) * (fe ? 3 : 6);
-      spawnDoor = fe ? fe.door : null;
       const g = world.groundTop(x, z, c[1] + 1);
       if (g === -Infinity) continue;
       if (Math.hypot(x - pp.x, z - pp.z) < (tries < 9 ? 20 : 11)) continue;
       spot = { x, y: g, z };
+      spawnDoor = fe ? fe.door : null;
     }
     if (!spot) return false;
-    if (spawnDoor) this.facZ.forceOpen(spawnDoor, 3.2); // the room door swings open as the horde comes through
-    const z = new Zombie(this.ctx, this.waveQueue.pop(), spot.x, spot.y, spot.z, 'Z-' + (++this.zSeq), this.wave);
-    this.bots.push(z);
+
+    if (spawnDoor) { // a pack waits behind the room door, pounds on it, then bursts out
+      const hold = 1.7;
+      this.facZ.pound(spawnDoor, hold);
+      const n = Math.min(this.waveQueue.length, cap - this.zombiesAlive(), 1 + (this.wave >= 6 ? 2 : this.wave >= 3 ? 1 : 0));
+      for (let k = 0; k < n; k++) {
+        let x = spot.x, y = spot.y, z = spot.z;
+        if (k > 0) {
+          const gx = x + (Math.random() - 0.5) * 2.4, gz = z + (Math.random() - 0.5) * 2.4;
+          const g = world.groundTop(gx, gz, spot.y + 1);
+          if (g !== -Infinity) { x = gx; y = g; z = gz; }
+        }
+        this._mkZombie(x, y, z, { noRise: true, hold: hold + 0.12 * k });
+      }
+      return true;
+    }
+    this._mkZombie(spot.x, spot.y, spot.z, {});
     return true;
+  }
+
+  _updateBreaches(dt) {
+    const world = this.ctx.world;
+    if (this.hangarT > 0) {
+      this.hangarT -= dt; this.hangarBt -= dt;
+      const pos = V3(-25, 1.5, -27);
+      if (this.hangarBt > -99 && this.hangarBt <= 0) { this.hangarBt = 0.32 + Math.random() * 0.1; this._doorEvent('bang', pos); }
+      if (this.hangarT <= 0) { this._doorEvent('slam', pos); world.openHangarDoor(true); if (this.mode === 'zom') this.hangarClose = 11; }
+    } else if (this.hangarClose > 0) {
+      this.hangarClose -= dt;
+      if (this.hangarClose <= 0) {
+        const p = this.ctx.player.pos;
+        if (Math.abs(p.x + 25) < 8 && p.z < -22 && p.z > -33) this.hangarClose = 2; // don't shut it on the player
+        else { world.closeHangarDoor(); this.hangarClose = -1; }
+      }
+    }
+    const fac = world.facility;
+    for (let i = this.breaches.length - 1; i >= 0; i--) {
+      const br = this.breaches[i];
+      br.t -= dt;
+      if (br.t <= 0) { if (fac.on) fac.pound(br.door, 1.3); this.breaches.splice(i, 1); }
+    }
   }
 
   _updateZombies(dt) {
@@ -852,6 +949,8 @@ export class Game {
       for (const b of this.bots) if (b.alive) acts.push(b.pos);
       fac.update(dt, acts);
     }
+
+    if (this.state === 'live') this._updateBreaches(dt);
 
     // pending chain explosions
     for (let i = this.pendingBooms.length - 1; i >= 0; i--) {

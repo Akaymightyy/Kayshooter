@@ -206,6 +206,20 @@ export class SoundEngine {
     o.stop(stop); lfo.stop(stop); n.stop(stop);
   }
   zombieDie(pan = 0, vol = 1, pitch = 1) { this.zombieGroan(pan, vol * 1.1, pitch * 0.78); }
+  /** Fist pounding on a metal door. */
+  doorBang(pan = 0, vol = 1) {
+    this._tone(0.16, { type: 'sine', f0: 95, f1: 45, gain: 0.7 * vol, pan });
+    this._noise(0.09, { type: 'lowpass', freq: 500, gain: 0.5 * vol, pan });
+    this._noise(0.12, { type: 'bandpass', freq: 1700, q: 4, gain: 0.12 * vol, pan });
+  }
+  /** Door torn open: big metal crash. */
+  doorSlam(pan = 0, vol = 1) {
+    this._tone(0.35, { type: 'sine', f0: 80, f1: 32, gain: 0.9 * vol, pan });
+    this._noise(0.35, { type: 'lowpass', freq: 700, gain: 0.7 * vol, pan });
+    this._noise(0.5, { type: 'bandpass', freq: 2400, q: 3, gain: 0.22 * vol, pan });
+    this._tone(0.7, { type: 'triangle', f0: 430, f1: 410, gain: 0.07 * vol, pan });
+    this._tone(0.6, { type: 'triangle', f0: 690, f1: 660, gain: 0.05 * vol, pan });
+  }
   zombieAttack(pan = 0, vol = 1) {
     this._noise(0.18, { type: 'bandpass', freq: 700, q: 1, gain: 0.2 * vol, pan });
     this._tone(0.14, { type: 'sawtooth', f0: 170, f1: 80, gain: 0.1 * vol, pan });

@@ -141,6 +141,7 @@ export class Bot {
     this.role = built.role; this.roleKey = built.roleKey; this.tag = built.tag;
     this.speedMul = built.role.speed;
     this.speed = (3.4 + Math.random() * 0.8) * this.speedMul;
+    this.baseSpeed = this.speed;
     this.hp = Math.round((teamKey === 'enemy' ? CONFIG.BOT_HP : CONFIG.ALLY_HP) * built.role.hp);
     this.flames = built.flames;
     this.mark = built.mark;
@@ -166,6 +167,7 @@ export class Bot {
 
   takeDamage(dmg, hitPos, fromPlayer, head, kickDir, killer) {
     if (!this.alive) return;
+    if (this.dormant && !this.dormant.fired) { this.dormant.fired = true; this.ctx.game.hangarPound(); }
     this.hp -= dmg;
     this.hurtT = 1.5;
     this.ctx.fx.impact(hitPos, V3(0, 0.4, 0.9).normalize(), this.T.accent);
@@ -527,6 +529,17 @@ export class Bot {
       this._updateDeath(dt);
       return;
     }
+    if (this.dormant) { // waiting inside the hangar until the door is torn open
+      const dm = this.dormant, pl = this.ctx.player;
+      dm.t += dt;
+      const dx = pl.pos.x - dm.x, dz = pl.pos.z - dm.z;
+      if (!dm.fired && (dx * dx + dz * dz < dm.r * dm.r || dm.t > dm.wait)) { dm.fired = true; this.ctx.game.hangarPound(); }
+      if (dm.fired && this.ctx.world.doorOpenT > 0.5) {
+        this.dormant = null; this.burstT = 2.6; this.speed = this.baseSpeed * 1.35;
+        const pp = pl.pos; this.huntPt = V3(pp.x, pp.y, pp.z); this.huntT = 3;
+      } else { this.vel.x = this.vel.z = 0; this.yaw = dm.yaw; this._applyPhysics(dt); this._animate(dt, false); return; }
+    }
+    if (this.burstT > 0) { this.burstT -= dt; if (this.burstT <= 0) this.speed = this.baseSpeed; }
     this.losT -= dt;
     if (this.losT <= 0) {
       this.losT = 0.28 + Math.random() * 0.2;

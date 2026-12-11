@@ -458,7 +458,16 @@ export class World {
     this.addBoxCollider(cx + 5.65, 4, wallZ - RD / 2, 0.7, 8, RD + 0.3);
   }
 
-  openHangarDoor() { if (this.doorOpenT < 0) this.doorOpenT = 0; }
+  openHangarDoor(fast = false) { if (this.doorOpenT < 0) { this.doorOpenT = 0; this.doorSpeed = fast ? 3.2 : 1; } }
+
+  /** Shut the hangar door again (only call when nobody is standing in the doorway). */
+  closeHangarDoor() {
+    this.doorOpenT = -1;
+    this.door.mesh.position.y = this.door.baseY;
+    this.door.mesh.material.opacity = 1;
+    const dc = this.door.collider;
+    dc.min.y = this.door.baseY - 4; dc.max.y = this.door.baseY + 4; dc.gone = false;
+  }
 
   /** Toggle real refraction glass (desktop/Ultra) vs cheap blended glass (mobile). */
   setGlassQuality(fancy) {
@@ -1102,7 +1111,7 @@ export class World {
     // hangar door opening
     if (this.doorOpenT >= 0 && this.doorOpenT < 3) {
       this.doorOpenT += dt;
-      const k = Math.min(1, this.doorOpenT / 2.4);
+      const k = Math.min(1, (this.doorOpenT * (this.doorSpeed || 1)) / 2.4);
       const e = 1 - Math.pow(1 - k, 3);
       const y = this.door.baseY + e * 7.7;
       this.door.mesh.position.y = y;

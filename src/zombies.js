@@ -22,7 +22,7 @@ export const ZOMBIE_TYPES = {
 };
 
 export class Zombie {
-  constructor(ctx, typeKey, x, y, z, name, wave = 1) {
+  constructor(ctx, typeKey, x, y, z, name, wave = 1, opts = {}) {
     const T = ZOMBIE_TYPES[typeKey];
     this.ctx = ctx;
     this.type = typeKey;
@@ -48,7 +48,8 @@ export class Zombie {
     this.hurtT = 0;
     this.flashT = 0;
     this.deadT = 0;
-    this.spawnT = 0;
+    this.spawnT = opts.noRise ? 1 : 0; // noRise: already standing (e.g. behind a door)
+    this.hold = opts.hold || 0;        // wait this long before moving (pounding on a door)
     this.groanT = 1 + Math.random() * 4;
     this.jumpCd = 0;
     this.stuckT = 0;
@@ -252,9 +253,17 @@ export class Zombie {
     // ---- brain ----
     let moving = false;
     const emerging = this.spawnT < 0.7;
+    const holding = this.hold > 0;
+    if (holding) {
+      this.hold -= dt;
+      if (this.hold <= 0 && this.alive) { // the door just gave way
+        const sp0 = game.spatial(this.pos);
+        this.ctx.audio.zombieGroan(sp0.pan, Math.min(1, sp0.vol * 1.4), this.cfg.pitch * 0.9);
+      }
+    }
     const tgt = this.target && this.target.obj;
     const sc = this.sc;
-    if (tgt && tgt.alive !== false && !emerging) {
+    if (tgt && tgt.alive !== false && !emerging && !holding) {
       const dx = tgt.pos.x - this.pos.x, dz = tgt.pos.z - this.pos.z;
       const d = Math.hypot(dx, dz) || 0.001;
       const dy = tgt.pos.y - this.pos.y;
