@@ -416,9 +416,51 @@ export class Bot {
     return d;
   }
 
+  /** Indoors the walls are solid: slide along them instead of walking through. */
+  _blockedH(x, z) {
+    const y = this.pos.y;
+    for (const c of this.ctx.world.colliders) {
+      if (c.gone || c.glass) continue;
+      if (x < c.min.x - 0.4 || x > c.max.x + 0.4 || z < c.min.z - 0.4 || z > c.max.z + 0.4) continue;
+      if (c.max.y <= y + 0.45 || c.min.y >= y + 1.8) continue;
+      return true;
+    }
+    return false;
+  }
+
+  _moveIndoor(dt) {
+    const p = this.pos;
+    p.y += this.vel.y * dt;
+    const nx = p.x + this.vel.x * dt, nz = p.z + this.vel.z * dt;
+    if (!this._blockedH(nx, p.z)) p.x = nx;
+    if (!this._blockedH(p.x, nz)) p.z = nz;
+  }
+
+  /** Walk to a point: straight outdoors, along the corridor graph indoors. Returns the distance left. */
+  _goto(pt, dt, mul = 1) {
+    const fac = this.ctx.world.facility;
+    if (!fac.on) return this._moveToward(pt, dt, mul);
+    const left = Math.hypot(pt.x - this.pos.x, pt.z - this.pos.z);
+    this.navT = (this.navT || 0) - dt;
+    this.stuckChk = (this.stuckChk || 0) - dt;
+    if (this.stuckChk <= 0) {
+      if (this._lp && Math.hypot(this.pos.x - this._lp.x, this.pos.z - this._lp.z) < 0.35 && left > 1.5) this.navT = 0; // not getting anywhere: re-plan
+      this._lp = { x: this.pos.x, z: this.pos.z }; this.stuckChk = 1.2;
+    }
+    if (!this.nav || this.navT <= 0 || !this.navGoal || Math.hypot(this.navGoal.x - pt.x, this.navGoal.z - pt.z) > 2.5) {
+      this.nav = fac.path(this.pos.x, this.pos.z, pt.x, pt.z);
+      this.navGoal = { x: pt.x, z: pt.z }; this.navT = 1.6; this.navI = 0;
+    }
+    let w = this.nav[Math.min(this.navI, this.nav.length - 1)];
+    if (Math.hypot(w.x - this.pos.x, w.z - this.pos.z) < 0.9 && this.navI < this.nav.length - 1) { this.navI++; w = this.nav[this.navI]; }
+    this._moveToward(V3(w.x, pt.y, w.z), dt, mul);
+    return left;
+  }
+
   _applyPhysics(dt) {
     this.vel.y -= CONFIG.GRAVITY * dt;
-    this.pos.addScaledVector(this.vel, dt);
+    if (this.ctx.world.facility.on) this._moveIndoor(dt);
+    else this.pos.addScaledVector(this.vel, dt);
     const ground = this.ctx.world.groundTop(this.pos.x, this.pos.z, this.pos.y + 1.4);
     if (ground !== -Infinity && this.pos.y <= ground) {
       // only land if we were above it
@@ -563,13 +605,13 @@ export class Bot {
       if (!moving) { this.vel.x = 0; this.vel.z = 0; }
     } else if (this.pushPath && this.pushIdx < this.pushPath.length) {
       const pt = this.pushPath[this.pushIdx];
-      const d = this._moveToward(pt, dt);
+      const d = this._goto(pt, dt);
       moving = d > 0.8;
       if (d < 1.0 && Math.abs(pt.y - this.pos.y) < 1.2) this.pushIdx++;
       if (this.pushIdx >= this.pushPath.length) this.pushPath = null;
     } else if (this.patrolPts.length > 1) {
       const pt = this.patrolPts[this.patrolIdx];
-      const d = this._moveToward(pt, dt, 0.55);
+      const d = this._goto(pt, dt, 0.55);
       moving = d > 0.8;
       if (d < 1.0) {
         this.patrolIdx = (this.patrolIdx + 1) % this.patrolPts.length;
@@ -579,7 +621,7 @@ export class Bot {
       this.huntT = (this.huntT || 0) - dt;
       if (this.huntT <= 0 || !this.huntPt) { this.huntT = 4 + Math.random() * 3; this.huntPt = this._huntPoint(); }
       if (this.huntPt) {
-        const d = this._moveToward(this.huntPt, dt, 0.85);
+        const d = this._goto(this.huntPt, dt, 0.85);
         moving = d > 1.2;
         if (d < 2) this.huntT = 0;
       }

@@ -59,6 +59,20 @@ export class Game {
     };
   }
 
+  // ================= map =================
+  /** Which map the player picked in the lobby ('port' = spaceport, 'facility'). */
+  static mapChoice() { try { return localStorage.getItem('ks_map') || 'port'; } catch (e) { return 'port'; } }
+
+  _applyMap(mode) {
+    const { world, camera, bodycam } = this.ctx;
+    const want = Game.mapChoice() === 'facility';
+    world.setFacility(want, want && mode === 'zom');
+    camera.far = want ? 150 : 1400;
+    camera.updateProjectionMatrix();
+    if (!want && bodycam) world.setYard(!!bodycam.on);
+    return want ? world.facility : null;
+  }
+
   // ================= round flow =================
   startRound(mode = 'tdm') {
     this.ctx.player.lockOn = false;
@@ -73,6 +87,7 @@ export class Game {
     this.domScore = { you: 0, foe: 0 };
     this.respawnQueue = [];
     this.waveQueue = [];
+    const fac = this._applyMap(mode);
     this._night(mode === 'zom');
     if (this.ctx.missions) this.ctx.missions.resetRound();
 
@@ -85,11 +100,12 @@ export class Game {
     world.resetDynamic();
 
     // player (facing the hangar across the deck; clear of the hover crate at -8,14)
-    player.reset(-8, 18.5, 0.34);
+    if (fac) player.reset(fac.spawns.player[0], fac.spawns.player[2], fac.spawns.player[3]);
+    else player.reset(-8, 18.5, 0.34);
 
-    if (mode === 'ffa') { this._spawnFFA(); }
-    else if (mode === 'train') { this._spawnTraining(); }
-    else if (mode === 'zom') { this._spawnZombieMode(); }
+    if (mode === 'ffa') { this._spawnFFA(fac); }
+    else if (mode === 'train') { this._spawnTraining(fac); }
+    else if (mode === 'zom') { this._spawnZombieMode(fac); }
     else {
       // ---- enemies (orange squad) ----
     const mk = (team, x, y, z, name, pts) => {
@@ -98,6 +114,13 @@ export class Game {
       this.bots.push(b);
       return b;
     };
+    if (fac) {
+      fac.spawns.enemies.forEach((e, i) => mk('enemy', e.p[0], e.p[1], e.p[2], 'E-' + (i + 1), e.patrol.map((q) => V3(q[0], q[1], q[2]))));
+      fac.spawns.allies.forEach((p, i) => mk('ally', p[0], p[1], p[2], 'A-' + (i + 1), []));
+      this.pusher1 = this.pusher2 = null;
+      this.pushersStarted = true;
+      if (mode === 'dom') this._setupDom(mk, fac);
+    } else {
     // beat 1: hangar entrance
     mk('enemy', -25, 0, -27.5, 'E-1', [V3(-30, 0, -28), V3(-20, 0, -28)]);
     // beat 2: behind shuttle landing gear
@@ -117,9 +140,10 @@ export class Game {
 
       if (mode === 'dom') this._setupDom(mk);
     }
+    }
 
     // open hangar door shortly after start (teal glow beat)
-    setTimeout(() => { if (this.state === 'live') this.ctx.world.openHangarDoor(); }, 600);
+    if (!fac) setTimeout(() => { if (this.state === 'live') this.ctx.world.openHangarDoor(); }, 600);
 
     this.ctx.dom.crosshair.classList.add('on');
   }
@@ -128,7 +152,7 @@ export class Game {
   _night(on) {
     const { world, audio, camera, bodycam } = this.ctx;
     const bc = !!(bodycam && bodycam.on);
-    world.setZombieNight(on || bc, on ? 'red' : 'blue');
+    if (!world.facility.on) world.setZombieNight(on || bc, on ? 'red' : 'blue');
     audio.horrorBed(on);
     if (!this.flash) {
       this.flash = new THREE.SpotLight(0xfff1d6, 0, 60, 0.42, 0.75, 1.7);
@@ -139,18 +163,20 @@ export class Game {
     this.flash.intensity = on ? 95 : bc ? 95 : 0; // soft beam: 320 blew out crates and zombies to white
   }
 
-  _spawnZombieMode() {
+  _spawnZombieMode(fac) {
+    this.facZ = fac || null;
     this.wave = 0; this.zomKills = 0; this.zSeq = 0; this.spawnT = 0; this.waveT = 5; this._clearing = false;
     this.zomMsg = 'GET READY';
     this.pusher1 = this.pusher2 = null;
     this.pushersStarted = true;
-    this._spawnAlly();
+    this._spawnAlly(fac);
     window.dispatchEvent(new CustomEvent('ks-banner', { detail: { title: 'ZOMBIE SURVIVAL', sub: 'Hold out for 10 waves' } }));
   }
 
-  _spawnAlly() {
-    const a = new Bot(this.ctx, 'ally', -14, 0, 10, 'A-1');
-    a.patrolPts = [V3(-14, 0, 10), V3(-9, 0, 15)];
+  _spawnAlly(fac = this.facZ) {
+    const sp = fac ? fac.spawns.allies[0] : [-14, 0, 10];
+    const a = new Bot(this.ctx, 'ally', sp[0], sp[1], sp[2], 'A-1');
+    a.patrolPts = fac ? [] : [V3(-14, 0, 10), V3(-9, 0, 15)];
     this.bots.push(a);
   }
 
@@ -202,15 +228,20 @@ export class Game {
     if (this.zombiesAlive() >= cap) return false;
     const pp = this.ctx.player.pos, world = this.ctx.world;
     let spot = null;
+    const fz = this.facZ ? this.facZ.spawns.zombie : null;
+    let spawnDoor = null;
     for (let tries = 0; tries < 14 && !spot; tries++) {
-      const c = ZOM_SPAWNS[(Math.random() * ZOM_SPAWNS.length) | 0];
-      const x = c[0] + (Math.random() - 0.5) * 6, z = c[2] + (Math.random() - 0.5) * 6;
+      const fe = fz ? fz[(Math.random() * fz.length) | 0] : null;
+      const c = fe ? fe.p : ZOM_SPAWNS[(Math.random() * ZOM_SPAWNS.length) | 0];
+      const x = c[0] + (Math.random() - 0.5) * (fe ? 3 : 6), z = c[2] + (Math.random() - 0.5) * (fe ? 3 : 6);
+      spawnDoor = fe ? fe.door : null;
       const g = world.groundTop(x, z, c[1] + 1);
       if (g === -Infinity) continue;
       if (Math.hypot(x - pp.x, z - pp.z) < (tries < 9 ? 20 : 11)) continue;
       spot = { x, y: g, z };
     }
     if (!spot) return false;
+    if (spawnDoor) this.facZ.forceOpen(spawnDoor, 3.2); // the room door swings open as the horde comes through
     const z = new Zombie(this.ctx, this.waveQueue.pop(), spot.x, spot.y, spot.z, 'Z-' + (++this.zSeq), this.wave);
     this.bots.push(z);
     return true;
@@ -234,23 +265,23 @@ export class Game {
     }
   }
 
-  _spawnFFA() {
-    const spots = [
+  _spawnFFA(fac) {
+    const spots = fac ? fac.spawns.ffa : [
       [-25, 0, -27], [-34, 0.5, 6], [8, 4.2, 41], [35, 5, -10], [41, 5, -14],
       [-14, 0, 10], [18, 0, 22], [-38, 0, -12],
     ];
     spots.forEach((s, i) => {
       const b = new Bot(this.ctx, 'enemy', s[0], s[1], s[2], 'F-' + (i + 1));
       b.kills = 0;
-      b.patrolPts = [V3(s[0], s[1], s[2]), V3(s[0] * 0.4, s[1], s[2] * 0.4)];
+      b.patrolPts = fac ? [] : [V3(s[0], s[1], s[2]), V3(s[0] * 0.4, s[1], s[2] * 0.4)];
       this.bots.push(b);
     });
     this.pusher1 = this.pusher2 = null;
     this.pushersStarted = true;
   }
 
-  _spawnTraining() {
-    const spots = [[-25, 0, -27], [-34, 0.5, 6], [8, 4.2, 41], [18, 0, 22], [-38, 0, -12], [28, 5, -10]];
+  _spawnTraining(fac) {
+    const spots = fac ? fac.spawns.train : [[-25, 0, -27], [-34, 0.5, 6], [8, 4.2, 41], [18, 0, 22], [-38, 0, -12], [28, 5, -10]];
     spots.forEach((s, i) => {
       const b = new Bot(this.ctx, 'enemy', s[0], s[1], s[2], 'T-' + (i + 1));
       b.patrolPts = [V3(s[0], s[1], s[2])];
@@ -262,8 +293,8 @@ export class Game {
   }
 
   // ---- domination ----
-  _setupDom(mk) {
-    const defs = [
+  _setupDom(mk, fac) {
+    const defs = fac ? fac.spawns.zones : [
       { id: 'A', x: 0, y: 0.15, z: 2 },
       { id: 'B', x: 38, y: 5.15, z: -12 },
       { id: 'C', x: -20, y: 0.15, z: -28 },
@@ -815,6 +846,12 @@ export class Game {
   update(dt) {
     if (this.paused) return;
     this.time += dt;
+    const fac = this.ctx.world.facility;
+    if (fac.on) {
+      const acts = [this.ctx.player.pos];
+      for (const b of this.bots) if (b.alive) acts.push(b.pos);
+      fac.update(dt, acts);
+    }
 
     // pending chain explosions
     for (let i = this.pendingBooms.length - 1; i >= 0; i--) {

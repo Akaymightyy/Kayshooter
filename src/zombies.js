@@ -280,6 +280,17 @@ export class Zombie {
         this.ctx.audio.zombieAttack(sp.pan, sp.vol);
       } else if (d > reach * 0.75 && this.hurtT <= 0) {
         let nx = dx / d, nz = dz / d;
+        const fac = this.ctx.world.facility;
+        if (fac.on && d > 2.5 && !fac.clearLine(this.pos.x, this.pos.z, tgt.pos.x, tgt.pos.z)) {
+          // indoors: no straight line to the target, follow the corridors/doors instead
+          this.navT = (this.navT || 0) - dt;
+          if (!this.nav || this.navT <= 0) { this.nav = fac.path(this.pos.x, this.pos.z, tgt.pos.x, tgt.pos.z); this.navT = 0.7; this.navI = 0; }
+          let w = this.nav[Math.min(this.navI, this.nav.length - 1)];
+          if (Math.hypot(w.x - this.pos.x, w.z - this.pos.z) < 0.9 && this.navI < this.nav.length - 1) { this.navI++; w = this.nav[this.navI]; }
+          const wx = w.x - this.pos.x, wz = w.z - this.pos.z, wl = Math.hypot(wx, wz) || 1;
+          nx = wx / wl; nz = wz / wl;
+          this.yaw = Math.atan2(nx, nz);
+        } else this.nav = null;
         if (this.detourT > 0) { // go around whatever is in the way
           this.detourT -= dt;
           const a = 1.15 * this.detourDir, cs = Math.cos(a), sn = Math.sin(a);
