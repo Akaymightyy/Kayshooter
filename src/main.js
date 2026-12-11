@@ -73,6 +73,11 @@ vmPass.clear = false;
 vmPass.clearDepth = true;
 composer.addPass(vmPass);
 const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.52, 0.45, 0.82);
+if (isTouch) { // phones: run the glow at half size (it is soft anyway) = much cheaper blur passes
+  const _bs = bloom.setSize.bind(bloom);
+  bloom.setSize = (w, h) => _bs(Math.max(2, w * 0.5), Math.max(2, h * 0.5));
+  bloom.setSize(window.innerWidth, window.innerHeight);
+}
 composer.addPass(bloom);
 const grade = makeGradePass(isTouch);
 composer.addPass(grade);
