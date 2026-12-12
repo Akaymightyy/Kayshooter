@@ -444,7 +444,9 @@ export function buildPH(world, { lowEnd = false } = {}) {
     zones: [{ id: 'A', x: OX, y: 0.15, z: 7 }, { id: 'B', x: OX + 40, y: 0.15, z: 0 }, { id: 'C', x: OX - 40, y: 0.15, z: 0 }],
     zombie: [W(-56, -30), W(-56, 30), W(56, -30), W(56, 30), W(0, -30), W(0, 30), W(-30, -20), W(30, 20), W(30, -20), W(-30, 20)].map((p) => ({ p })),
     ffaDoors: [],
+    lurk: [], // alley gaps between kiosks where zombies wait in the dark
   };
+  for (const gx of [-24.5, -17.5, -10.5, -3.5, 3.5, 10.5, 17.5, 24.5]) for (const z of [-23, -16.5, -10, 10, 16.5, 23]) spawns.lurk.push({ p: snap(gx, z) });
 
   // ---------- runtime ----------
   const api = {

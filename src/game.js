@@ -284,7 +284,12 @@ export class Game {
     if (spawnDoor) this.facZ.forceOpen(spawnDoor, 4.5); // the room door swings open as the horde comes through
     const type = this.waveQueue.pop();
     if ((type === 'brute' || type === 'heavy') && !this._calledBrute) { this._calledBrute = true; Naija.say('brute'); }
-    const z = new Zombie(this.ctx, type, spot.x, spot.y, spot.z, 'Z-' + (++this.zSeq), this.wave);
+    let lurk = false;
+    if (this.facZ && this.facZ.spawns.lurk && this.wave >= 1 && Math.random() < 0.28) { // hiding in the kiosk alleys
+      const ls = this.facZ.spawns.lurk.filter((l) => Math.hypot(l.p[0] - pp.x, l.p[2] - pp.z) > 14);
+      if (ls.length) { const l = ls[(Math.random() * ls.length) | 0].p; spot = { x: l[0], y: world.groundTop(l[0], l[2], 1) || 0, z: l[2] }; lurk = true; }
+    }
+    const z = new Zombie(this.ctx, type, spot.x, spot.y, spot.z, 'Z-' + (++this.zSeq), this.wave, { lurk });
     this.bots.push(z);
     return true;
   }
