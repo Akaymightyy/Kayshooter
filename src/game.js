@@ -90,6 +90,7 @@ export class Game {
     camera.far = want ? 150 : 1400;
     camera.updateProjectionMatrix();
     if (!want && bodycam) world.setYard(!!bodycam.on);
+    if (bodycam && bodycam.setIndoor) bodycam.setIndoor(want);
     return want ? world.facility : null;
   }
 
@@ -185,7 +186,11 @@ export class Game {
       this.flash.target.position.set(0, 0, -6);
       camera.add(this.flash, this.flash.target);
     }
-    this.flash.intensity = on ? 95 : bc ? 95 : 0; // soft beam: 320 blew out crates and zombies to white
+    const indoor = world.facility.on;
+    // soft beam outdoors (320 blew crates and zombies out to white); indoors it is the main light, so wider and stronger
+    this.flash.angle = indoor ? 0.62 : 0.42; this.flash.penumbra = indoor ? 0.6 : 0.75;
+    this.flash.decay = indoor ? 1.15 : 1.7; this.flash.distance = indoor ? 70 : 60;
+    this.flash.intensity = indoor ? 160 : (on || bc) ? 95 : 0;
   }
 
   _spawnZombieMode(fac) {

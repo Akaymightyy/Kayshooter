@@ -311,3 +311,21 @@ renderer.domElement.addEventListener('webglcontextlost', (e) => {
 
 // debug handle
 window.__game = game;
+
+
+// ---- phones held upright: iOS web pages cannot lock landscape, so ask the player to turn the phone ----
+(() => {
+  if (!matchMedia('(pointer: coarse)').matches) return;
+  const st = document.createElement('style');
+  st.textContent = `#rotHint{position:fixed;inset:0;z-index:99999;display:none;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:#0b0e08;color:#e6ebd2;text-align:center;padding:24px;font:700 18px Rajdhani,system-ui,sans-serif;letter-spacing:.08em}
+  #rotHint .ph{width:54px;height:92px;border:4px solid #a3b955;border-radius:12px;animation:rotph 2.2s ease-in-out infinite}
+  #rotHint small{display:block;max-width:300px;font:500 13px system-ui,sans-serif;letter-spacing:.02em;color:#aeb79a;line-height:1.45}
+  @keyframes rotph{0%,15%{transform:rotate(0)}55%,100%{transform:rotate(-90deg)}}
+  @media (orientation:portrait){#rotHint{display:flex}}`;
+  document.head.appendChild(st);
+  const el = document.createElement('div');
+  el.id = 'rotHint';
+  el.innerHTML = '<div class="ph"></div><div>TURN YOUR PHONE SIDEWAYS</div><small>Kayshooter plays in landscape. On iPhone, if it will not turn, open Control Center and switch off the Portrait Orientation Lock (the lock icon).</small>';
+  for (const ev of ['touchstart', 'touchmove', 'touchend']) el.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
+  document.body.appendChild(el);
+})();

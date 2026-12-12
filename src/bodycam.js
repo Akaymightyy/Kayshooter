@@ -45,7 +45,10 @@ export function initBodycam({ grade, game, ctx }) {
 
   let acc = 0, frames = 0, fps = 60;
 
-  self.setExposure = (pct) => { U.bcExp.value = Math.max(0.5, Math.min(2, pct / 100)); };
+  let expPct = 100, expIndoor = 1;
+  const applyExp = () => { U.bcExp.value = Math.max(0.5, Math.min(2.6, expPct / 100 * expIndoor)); };
+  self.setExposure = (pct) => { expPct = pct; applyExp(); };
+  self.setIndoor = (on) => { expIndoor = on ? 1.35 : 1; applyExp(); }; // underground map: lift the picture
 
   self.set = (on) => {
     on = !!on;
