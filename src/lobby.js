@@ -48,6 +48,7 @@ const MODES = [
   { id: 'dom', name: 'Domination', desc: 'Hold zones A · B · C to 150', ready: true },
   { id: 'train', name: 'Training Ground', desc: 'Range, respawning targets', ready: true },
   { id: 'zom', name: 'Zombie Survival', desc: 'Night · 10 waves · "Dem don enter!"', ready: true },
+  { id: 'stealth', name: 'Stealth Mission', desc: 'Naija village · plant 3 charges · reach the gate', ready: true },
   { id: 'br', name: 'Battle Royale', desc: 'Last squad standing' },
 ];
 

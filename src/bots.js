@@ -134,6 +134,9 @@ export class Bot {
     this.grenades = teamKey === 'enemy' ? 1 + (Math.random() < 0.4 ? 1 : 0) : 0;
     this.grenT = 6 + Math.random() * 6;
     this.lastThreat = null;
+    this.st = null;        // stealth state (Stealth Mission guards): { aw, sus, last, invPt, invT, look }
+    this.alerted = false;
+    this.markT = 0;
 
     const built = buildBot(teamKey, name);
     this.group = built.group;
@@ -168,6 +171,7 @@ export class Bot {
   takeDamage(dmg, hitPos, fromPlayer, head, kickDir, killer) {
     if (!this.alive) return;
     if (this.dormant) this.ctx.game.burst(this);
+    if (this.st && !this.alerted && this.hp - dmg > 0) this.setAlert();
     this.hp -= dmg;
     this.hurtT = 1.5;
     this.ctx.fx.impact(hitPos, V3(0, 0.4, 0.9).normalize(), this.T.accent);
@@ -188,6 +192,7 @@ export class Bot {
     this.deadT = 0;
     this.ctx.fx.killEffect(this.chestPos.clone());
     this.ctx.fx.bloodPool({ x: this.pos.x, z: this.pos.z, ground: this.pos.y });
+    if (this.st && this.ctx.game.stealth) this.ctx.game.stealth.bodies.push({ x: this.pos.x, z: this.pos.z, t: 45 });
     this._startDeath();
     this.ctx.game.onBotDeath(this, fromPlayer, false, killer);
   }
@@ -536,6 +541,7 @@ export class Bot {
       if (dx * dx + dz * dz < dm.r * dm.r || dm.t > dm.wait) this.ctx.game.burst(this);
       else { this.vel.x = this.vel.z = 0; this.yaw = dm.yaw; this._applyPhysics(dt); this._animate(dt, false); return; }
     }
+    if (this.st && !this.alerted) { this._stealthUpdate(dt); return; }
     if (this.burstT > 0) { // just came through the door: sprint at the player for a moment
       this.burstT -= dt;
       if (this.burstT <= 0) this.speed = this.baseSpeed;
@@ -652,6 +658,89 @@ export class Bot {
       }
     }
 
+    this._applyPhysics(dt);
+    this._animate(dt, moving);
+  }
+
+  // ---------------- stealth guard (Stealth Mission) ----------------
+  /** heard something at pos: level 1 = go and look, level 2 = loud and close, raise the alarm */
+  hear(pos, level = 1) {
+    if (!this.st || this.alerted) return;
+    const st = this.st;
+    st.aw = Math.max(st.aw, level >= 2 ? 0.7 : 0.45);
+    st.invPt = V3(pos.x, pos.y, pos.z); st.invT = 7; st.sus = true;
+    if (level >= 2) this.setAlert();
+  }
+
+  setAlert() {
+    if (!this.st || this.alerted || !this.alive) return;
+    this.alerted = true; this.st.aw = 1;
+    const pl = this.ctx.player;
+    this.lastThreat = pl.pos.clone(); this.seeLostT = 0;
+    this.patrolPts = []; this.reactT = 0.35;
+    this.speed = this.baseSpeed * 1.15;
+    if (this.ctx.game.stealth) this.ctx.game.stealth.onAlert(this);
+  }
+
+  _stealthUpdate(dt) {
+    const st = this.st, pl = this.ctx.player, game = this.ctx.game;
+    this.hurtT = Math.max(0, this.hurtT - dt);
+    if (this.markT > 0) this.markT -= dt;
+    st.t = (st.t || 0) + dt;
+    const dx = pl.pos.x - this.pos.x, dz = pl.pos.z - this.pos.z;
+    const dist = Math.hypot(dx, dz);
+    const crouch = !!pl.crouch;
+    const range = 36 * (crouch ? 0.6 : 1);
+    let moving = false, seen = false;
+
+    // ---- vision cone ----
+    if (pl.alive && dist < range) {
+      let da = Math.atan2(dx, dz) - this.yaw; da = Math.atan2(Math.sin(da), Math.cos(da));
+      if (Math.abs(da) < 0.95 || dist < 2.2) {
+        st.losT = (st.losT || 0) - dt;
+        if (st.losT <= 0) { st.losT = 0.15; st.vis = this._canSee(V3(pl.pos.x, pl.pos.y + (crouch ? 0.8 : 1.3), pl.pos.z)); }
+        seen = !!st.vis;
+      }
+    }
+    if (seen) {
+      const rate = (0.35 + 1.6 * (1 - dist / range)) * (crouch ? 0.7 : 1) * (dist < 5 ? 3 : 1);
+      st.aw = Math.min(1.05, st.aw + rate * dt);
+      st.last = V3(pl.pos.x, pl.pos.y, pl.pos.z);
+      if (st.aw > 0.3) st.sus = true;
+      if (st.aw >= 1) { this.setAlert(); return; }
+    } else st.aw = Math.max(0, st.aw - dt * (st.sus ? 0.12 : 0.22));
+
+    // ---- bodies of fallen guards ----
+    st.bodyT = (st.bodyT || 0) - dt;
+    if (st.bodyT <= 0 && game.stealth) {
+      st.bodyT = 0.6;
+      for (const b of game.stealth.bodies) {
+        const bx = b.x - this.pos.x, bz = b.z - this.pos.z, bd = Math.hypot(bx, bz);
+        if (bd > 16 || st.seenBody === b) continue;
+        let da = Math.atan2(bx, bz) - this.yaw; da = Math.atan2(Math.sin(da), Math.cos(da));
+        if (Math.abs(da) < 1.0 && this._canSee(V3(b.x, 0.4, b.z))) { st.seenBody = b; this.hear(V3(b.x, 0, b.z), 1); st.aw = Math.max(st.aw, 0.55); break; }
+      }
+    }
+
+    // ---- behaviour ----
+    const turn = (ang, rate) => { let d = ang - this.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); this.yaw += Math.max(-rate * dt, Math.min(rate * dt, d)); };
+    if (seen && st.aw > 0.3) { // frozen, staring at you
+      turn(Math.atan2(dx, dz), 4); this.vel.x = this.vel.z = 0;
+    } else if (st.invT > 0 && st.invPt) { // go and look at the noise
+      st.invT -= dt;
+      const d = this._goto(st.invPt, dt, 0.95);
+      moving = d > 1.4;
+      if (d <= 1.4) { st.look = (st.look || 0) + dt; this.vel.x = this.vel.z = 0; turn(this.yaw + Math.sin(st.look * 1.6) * 1.2, 2.2); if (st.look > 3) { st.invT = 0; st.look = 0; } }
+      if (st.invT <= 0) { st.invPt = null; st.sus = false; }
+    } else if (this.patrolPts.length > 1) {
+      const pt = this.patrolPts[this.patrolIdx];
+      const d = this._goto(pt, dt, 0.5);
+      moving = d > 0.8;
+      if (d < 1.0) this.patrolIdx = (this.patrolIdx + 1) % this.patrolPts.length;
+    } else {
+      this.vel.x = this.vel.z = 0; // sentry: scan left and right
+      turn((st.base ?? (st.base = this.yaw)) + Math.sin(st.t * 0.6) * 0.9, 1.2);
+    }
     this._applyPhysics(dt);
     this._animate(dt, moving);
   }

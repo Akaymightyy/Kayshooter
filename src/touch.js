@@ -23,6 +23,10 @@ export function initTouch(player, game, dom) {
     #tbLock.lk { background: rgba(255,59,59,.65); box-shadow: 0 0 18px rgba(255,59,59,.7); }
     #tbGren { O: 96px; bottom: 156px; width: 54px; height: 54px; }
     #tbAim { O: 162px; bottom: 126px; width: 54px; height: 54px; }
+    #tbAct { O: 24px; bottom: 270px; width: 66px; height: 66px; border-color: #ffc040; }
+    #tbCrouch { O: 100px; bottom: 226px; width: 58px; height: 58px; font-size: 10px; }
+    #tbMark { O: 174px; bottom: 196px; width: 50px; height: 50px; font-size: 10px; }
+    #tbCrouch.on { background: rgba(163,185,85,.7); }
     #tbSide { S: 60px; bottom: 184px; width: 38px; height: 38px; font-size: 18px; opacity: .55; }
     #joyBase { position: absolute; S: 30px; bottom: 34px; width: 140px; height: 140px; border-radius: 50%; pointer-events: auto;
       border: 2px solid rgba(255,255,255,.4); background: rgba(255,255,255,.1); }
@@ -51,7 +55,10 @@ export function initTouch(player, game, dom) {
     <div class="tb" id="tbLock" data-tb="lock">LOCK</div>
     <div class="tb" id="tbSide" data-tb="side">⇄</div>
     <div class="tb" id="tbGren" data-tb="gren">GRN</div>
-    <div class="tb" id="tbAim" data-tb="aim">AIM</div>`;
+    <div class="tb" id="tbAim" data-tb="aim">AIM</div>
+    <div class="tb stb" id="tbAct" data-tb="act">ACT</div>
+    <div class="tb stb" id="tbCrouch" data-tb="crouch">CROUCH</div>
+    <div class="tb stb" id="tbMark" data-tb="mark">MARK</div>`;
   document.body.appendChild(ui);
   const joyBase = ui.querySelector('#joyBase'), joyKnob = ui.querySelector('#joyKnob');
 
@@ -73,6 +80,9 @@ export function initTouch(player, game, dom) {
     else if (k === 'lock' && down) { player.lockOn = !player.lockOn; buzz(18); }
     else if (k === 'side' && down) { side = side === 'right' ? 'left' : 'right'; try { localStorage.setItem('ks_stick_side', side); } catch (e) { /* ignore */ } applyCss(); }
     else if (k === 'gren' && down) { player.onKey('KeyG', true); buzz(14); }
+    else if (k === 'act') player.onKey('KeyE', down);
+    else if (k === 'crouch' && down) { player.onKey('KeyC', true); ui.querySelector('#tbCrouch').classList.toggle('on', player.crouch); buzz(8); }
+    else if (k === 'mark' && down) { player.onKey('KeyB', true); buzz(12); }
     else if (k === 'aim' && down) { player.ads = !player.ads; buzz(8); }
     else if (/^w\d$/.test(k) && down) { player.switchWeapon(+k[1]); buzz(10); }
     else if (k === 'pause' && down) window.dispatchEvent(new Event('ks-pause'));

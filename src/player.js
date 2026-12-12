@@ -38,6 +38,7 @@ export class Player {
     this.recoilPitch = 0;
     this.swayX = 0; this.swayY = 0;
     this.landDip = 0;
+    this.crouch = false; this.crouchK = 0;
     this.shake = 0;
     this.stepDist = 0;
     this.fov = CONFIG.FOV;
@@ -194,6 +195,8 @@ export class Player {
     if (code === 'KeyF') this.startInspect();
     if (code === 'KeyT') this.lockOn = !this.lockOn; // lock-on assist (T on keyboard, LOCK button on phones)
     if (code === 'KeyG') this.throwGrenade();
+    if (code === 'KeyC') this.crouch = !this.crouch; // crouch (Stealth Mission)
+    if (code === 'KeyB' && this.ctx.game.stealth) this.ctx.game.stealth.mark();
   }
 
   look(dx, dy) {
@@ -298,7 +301,7 @@ export class Player {
 
   // ---------------- combat ----------------
   eyePos() {
-    return V3(this.pos.x, this.pos.y + CONFIG.EYE_HEIGHT, this.pos.z);
+    return V3(this.pos.x, this.pos.y + CONFIG.EYE_HEIGHT - 0.6 * this.crouchK, this.pos.z);
   }
 
   fire() {
@@ -330,11 +333,12 @@ export class Player {
       const b = this.ctx.fx.boltSystem.spawn(this.eyePos(), dir.normalize(), 'player', w.speed, w.rocket ? 3 : CONFIG.BOLT_LIFE, 0);
       if (b) { b.dmg = w.dmg; b.headDmg = w.head; b.rocket = !!w.rocket; }
     }
-    this.ctx.fx.muzzle(muzzleWorld, this.forward, 0xffc46a);
-    this.muzzleLight.intensity = 5;
+    const sil = this.silenced;
+    if (!sil) this.ctx.fx.muzzle(muzzleWorld, this.forward, 0xffc46a);
+    this.muzzleLight.intensity = sil ? 0.4 : 5;
     this.recoil = Math.min(1.6, this.recoil + w.kick);
     this.recoilPitch += (0.011 + Math.random() * 0.004) * w.kick;
-    this.ctx.audio.gun(w.rocket ? 'rocket' : w.id);
+    if (sil) this.ctx.audio.gun(w.id, { vol: 0.22, far: true }); else this.ctx.audio.gun(w.rocket ? 'rocket' : w.id);
     this.ctx.game.onPlayerShot();
   }
 
@@ -416,7 +420,11 @@ export class Player {
     }
   }
 
+  /** Stealth Mission: the pistol and the rifle (sniper) are silenced */
+  get silenced() { return this.ctx.game.mode === 'stealth' && (this.weapon.id === 'sniper' || this.weapon.id === 'pistol'); }
+
   update(dt, t) {
+    this.crouchK += ((this.crouch && this.ctx.game.mode === 'stealth' ? 1 : 0) - this.crouchK) * Math.min(1, dt * 10);
     if (this._autoRel > 0) { this._autoRel -= dt; if (this._autoRel <= 0 && this.ammo <= 0) this.startReload(); }
     const world = this.ctx.world;
     const keys = this.keys;
@@ -438,7 +446,7 @@ export class Player {
         const fr = Math.exp(-CONFIG.FRICTION * dt);
         this.vel.x *= fr; this.vel.z *= fr;
       }
-      const speedCap = CONFIG.MOVE_SPEED;
+      const speedCap = CONFIG.MOVE_SPEED * (this.ctx.game.mode === 'stealth' ? (this.crouch ? 0.38 : 0.62) : 1);
       this.vel.x += wishX * accel * dt;
       this.vel.z += wishZ * accel * dt;
       const hSpeed = Math.hypot(this.vel.x, this.vel.z);
@@ -448,7 +456,7 @@ export class Player {
       }
 
       // ---- jetpack ----
-      const wantBoost = !!keys['Space'] && !this.grounded && this.fuel > 0;
+      const wantBoost = !!keys['Space'] && !this.grounded && this.fuel > 0 && this.ctx.game.mode !== 'stealth';
       if (wantBoost) {
         this.vel.y += CONFIG.JET_THRUST * dt;
         if (wl > 0.001) {
@@ -691,7 +699,7 @@ export class Player {
     const sh = this.shake * this.shake;
     const bobY = this.alive ? Math.sin(this.walkCycle * 2) * 0.02 * (this.grounded ? Math.min(1, Math.hypot(this.vel.x, this.vel.z) / CONFIG.MOVE_SPEED) : 0) : 0;
 
-    let ex = this.pos.x, ey = this.pos.y + CONFIG.EYE_HEIGHT + bobY - this.landDip, ez = this.pos.z;
+    let ex = this.pos.x, ey = this.pos.y + CONFIG.EYE_HEIGHT - 0.6 * this.crouchK + bobY - this.landDip, ez = this.pos.z;
     if (!this.alive) {
       // death tumble: settle toward ground
       ey = this.pos.y + 0.5;

@@ -3,6 +3,7 @@ import { COLORS } from './config.js';
 import { buildCanyon } from './canyon.js';
 import { buildYard } from './yard.js';
 import { buildPH } from './ph.js';
+import { buildVillage } from './village.js';
 import { buildFacility } from './facility.js';
 import { deckTexture, panelWallTexture, hazardTexture, crackTexture, glowSprite, crateTexture, containerTexture } from './textures.js';
 
@@ -50,14 +51,16 @@ export class World {
     if (!on) return;
     let f = this.facilities[which];
     if (!f) {
-      f = this.facilities[which] = buildPH(this, { lowEnd: matchMedia('(pointer: coarse)').matches });
+      const lowEnd = matchMedia('(pointer: coarse)').matches;
+      f = this.facilities[which] = which === 'village' ? buildVillage(this, { lowEnd }) : buildPH(this, { lowEnd });
       for (const c of f.colliders) c.gone = true;
     }
     this.facility = f;
     if (!f.on) this._facOn(f);
     this._facDark = dark;
     f.set(true);
-    if (f.outdoor) { // open-air night: red gas-flare sky, dark bounce light, sodium lamps
+    if (f.onEnter) { if (!f._entered) { f.onEnter(this); f._entered = true; } }
+    else if (f.outdoor) { // open-air night: red gas-flare sky, dark bounce light, sodium lamps
       this.setZombieNight(true, 'red');
       const su = this.skyDome.material.uniforms; su.horizon.value.set(0x3c0e09); su.top.value.set(0x040206);
       this.sunHalo.material.color.set(0x551108);
@@ -95,6 +98,7 @@ export class World {
     for (let i = this.losMeshes.length - 1; i >= 0; i--) if (drop.has(this.losMeshes[i])) this.losMeshes.splice(i, 1);
     for (const m of this._hiddenLos || []) if (!this.losMeshes.includes(m)) this.losMeshes.push(m);
     if (this._hemiSave) { this.hemi.color.copy(this._hemiSave.c); this.hemi.groundColor.copy(this._hemiSave.g); }
+    if (f.onLeave && f._entered) { f.onLeave(this); f._entered = false; }
     f.set(false);
     this.setZombieNight(false); // back to the day sky / sun / fog
     this.skyDome.position.set(0, 0, 0); this.sunHalo.position.copy(this.sunDir).multiplyScalar(820);

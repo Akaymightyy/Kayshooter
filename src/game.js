@@ -3,6 +3,7 @@ import { CONFIG, COLORS } from './config.js';
 import { Bot } from './bots.js';
 import { Zombie } from './zombies.js';
 import { Naija } from './naija.js';
+import { Stealth } from './stealth.js';
 import { WEAPONS } from './weapons.js';
 import { segBox, segSphere } from './effects.js';
 
@@ -42,6 +43,7 @@ export class Game {
     this.domScore = { you: 0, foe: 0 };
 
     this.bots = [];
+    this.stealth = null;
     this.botGrenades = [];
     this.pendingBooms = [];
     this.shakeEvents = 0;
@@ -86,10 +88,10 @@ export class Game {
 
   _applyMap(mode) {
     const { world, camera, bodycam } = this.ctx;
-    const ch = Game.mapChoice();
-    const want = ch === 'facility' || ch === 'ph';
+    const ch = mode === 'stealth' ? 'village' : (Game.mapChoice() === 'village' ? 'port' : Game.mapChoice());
+    const want = ch === 'facility' || ch === 'ph' || ch === 'village';
     world.setFacility(want, want && mode === 'zom', ch);
-    camera.far = ch === 'facility' ? 150 : ch === 'ph' ? 1000 : 1400;
+    camera.far = ch === 'facility' ? 150 : ch === 'ph' || ch === 'village' ? 1000 : 1400;
     camera.updateProjectionMatrix();
     if (!want && bodycam) world.setYard(!!bodycam.on);
     if (bodycam && bodycam.setIndoor) bodycam.setIndoor(ch === 'facility');
@@ -111,6 +113,7 @@ export class Game {
     this.respawnQueue = [];
     this.waveQueue = [];
     const fac = this._applyMap(mode);
+    if (this.stealth && mode !== 'stealth') this.stealth.stop();
     this._night(mode === 'zom');
     if (this.ctx.missions) this.ctx.missions.resetRound();
 
@@ -129,6 +132,7 @@ export class Game {
     if (mode === 'ffa') { this._spawnFFA(fac); }
     else if (mode === 'train') { this._spawnTraining(fac); }
     else if (mode === 'zom') { this._spawnZombieMode(fac); }
+    else if (mode === 'stealth') { this._spawnStealth(fac); }
     else {
       // ---- enemies (orange squad) ----
     const mk = (team, x, y, z, name, pts) => {
@@ -196,7 +200,25 @@ export class Game {
     this.flash.penumbra = indoor ? 0.65 : 0.8;
     this.flash.decay = 2;
     this.flash.distance = indoor ? 34 : 26;
-    this.flash.intensity = indoor ? (on ? 48 : bc ? 34 : 20) : (on || bc) ? 26 : 0;
+    this.flash.intensity = world.facility.village ? 0 : indoor ? (on ? 48 : bc ? 34 : 20) : (on || bc) ? 26 : 0;
+  }
+
+  _spawnStealth(fac) {
+    if (!this.stealth) this.stealth = new Stealth(this.ctx);
+    this.stealth.bodies = [];
+    this.pusher1 = this.pusher2 = null; this.pushersStarted = true;
+    fac.spawns.guards.forEach((g, i) => {
+      const b = new Bot(this.ctx, 'enemy', g.p[0], g.p[1], g.p[2], 'G-' + (i + 1));
+      b.patrolPts = (g.patrol || []).map((q) => V3(q[0], q[1], q[2]));
+      b.st = { aw: 0, sus: false, t: Math.random() * 6 };
+      if (g.sentry !== undefined) b.yaw = g.sentry;
+      b.speed = b.baseSpeed = 3.4;
+      this.bots.push(b);
+    });
+    this.ctx.player.switchWeapon(3); // silenced rifle
+    this.stealth.start(fac);
+    window.dispatchEvent(new CustomEvent('ks-banner', { detail: { title: 'STEALTH MISSION', sub: 'Plant 3 charges · reach the north gate' } }));
+    Naija.say('stealthStart');
   }
 
   _spawnZombieMode(fac) {
@@ -515,6 +537,13 @@ export class Game {
       dom.endBadge.textContent = won ? 'Outbreak contained' : 'The horde broke through';
       dom.endSub.textContent = won ? `10 waves · ${this.zomKills || 0} undead put down` : `Fell on wave ${this.wave} · ${this.zomKills || 0} undead put down`;
     }
+    if (this.mode === 'stealth') {
+      const sx = this.stealth;
+      dom.endTitle.textContent = won ? 'MISSION COMPLETE' : 'DEM CATCH YOU';
+      Naija.say(won ? 'win' : 'lose');
+      dom.endBadge.textContent = won ? (sx && sx.alerts === 0 ? 'Ghost · never seen' : 'Charges planted · gate reached') : 'Mission failed';
+      dom.endSub.textContent = sx ? `${sx.planted}/3 charges · ${sx.takedowns} silent takedowns · ${sx.alerts} alarms` : '';
+    }
     setTimeout(() => dom.endOverlay.classList.remove('hidden'), won ? 900 : 1400);
   }
 
@@ -527,6 +556,7 @@ export class Game {
     if (this.mode === 'ffa') { this._updateFFA(); if (this.state !== 'live') return; }
     if (this.mode === 'train') this._updateTraining(dt);
     if (this.mode === 'zom') { this._updateZombies(dt); if (this.state !== 'live') return; }
+    if (this.mode === 'stealth') { if (this.stealth) this.stealth.update(dt); return; }
     const player = this.ctx.player;
 
     // mission zone tracking (hangar bay + sky bridge ends)
@@ -878,7 +908,7 @@ export class Game {
       }
     }
     if (bot.isZombie) this.zomKills = (this.zomKills || 0) + 1;
-    if (this.mode === 'zom') return; // waves, not squad wipes, decide this mode
+    if (this.mode === 'zom' || this.mode === 'stealth') return; // waves / the mission decide these modes
     if (this.mode === 'train') {
       // range targets recycle themselves
       this.respawnQueue.push({ t: 1.4, x: bot.pos.x, y: bot.pos.y, z: bot.pos.z, name: bot.name });
@@ -900,7 +930,7 @@ export class Game {
     setTimeout(() => this.endRound(false), 600);
   }
 
-  onPlayerShot() { /* reserved for analytics */ }
+  onPlayerShot() { if (this.mode === 'stealth' && this.stealth) this.stealth.onShot(this.ctx.player.silenced); }
 
   removeBot(bot, immediate) {
     const idx = this.bots.indexOf(bot);
