@@ -98,6 +98,7 @@ export class Stealth {
     this.active = true;
     this.map = map;
     document.body.classList.add('stealth');
+    this.tower = map.spawns.tower; this.climb = null;
     this.sites = map.spawns.sites.map((s) => ({ ...s, done: false }));
     this.gate = map.spawns.gate;
     this.planted = 0; this.phase = 'plant'; this.plantT = 0; this.alerts = 0; this.takedowns = 0;
@@ -149,7 +150,7 @@ export class Stealth {
 
   onAlert(guard) {
     this.alerts++;
-    if (!this.alertedNow) { this.alertedNow = true; Naija.say('spotted'); }
+    if (!this.alertedNow) { this.alertedNow = true; Naija.say(guard.sniper ? 'sniper' : 'spotted'); }
     // alerted guards shout: everyone close by joins in
     for (const b of this.guards()) {
       if (b === guard || b.alerted) continue;
@@ -263,6 +264,21 @@ export class Stealth {
     let site = null;
     if (this.phase === 'plant') for (const s of this.sites) if (!s.done && Math.hypot(pp.x - s.x, pp.z - s.z) < 3) site = s;
     const guard = this._nearestGuard(TAKEDOWN_R);
+    const tw = this.tower;
+    // ---- tower ladder ----
+    if (tw && !this.climb && player.alive) {
+      const dl = Math.hypot(pp.x - tw.ladder.x, pp.z - tw.ladder.z);
+      if (pp.y < 1.2 && dl < 1.7) { prompt = '[E] · CLIMB THE TOWER'; if (eEdge) this.climb = { dir: 1 }; }
+      else if (pp.y > tw.topY - 0.6 && Math.hypot(pp.x - tw.top.x, pp.z - tw.top.z) < 2.2 && pp.z > tw.z + 0.4) { prompt = '[E] · CLIMB DOWN'; if (eEdge) this.climb = { dir: -1 }; }
+    }
+    if (this.climb) {
+      const c = this.climb; player.vel.set(0, 0, 0);
+      pp.x += (tw.ladder.x - pp.x) * Math.min(1, dt * 8); pp.z += (tw.ladder.z - pp.z) * Math.min(1, dt * 8);
+      pp.y += c.dir * 3.4 * dt;
+      if (c.dir > 0 && pp.y >= tw.topY) { pp.set(tw.top.x, tw.topY + 0.05, tw.top.z); this.climb = null; }
+      else if (c.dir < 0 && pp.y <= 0.05) { pp.y = 0.05; this.climb = null; }
+      prompt = '';
+    }
     if (site) {
       prompt = `HOLD [E] · PLANT CHARGE · ${site.name}`;
       if (eDown && player.alive) {
@@ -271,7 +287,7 @@ export class Stealth {
       } else this.plantT = Math.max(0, this.plantT - dt * 2);
     } else {
       this.plantT = 0;
-      if (guard && !guard.alerted) {
+      if (guard && !guard.alerted && !prompt) {
         prompt = '[E] · SILENT TAKEDOWN';
         if (eEdge) this._takedown(guard);
       } else if (guard && guard.alerted) prompt = '';

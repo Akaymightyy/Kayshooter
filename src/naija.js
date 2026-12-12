@@ -14,6 +14,7 @@ const LINES = {
   planted: ['Charge don set. Next one!', 'One down, oga. Go next.'],
   allPlanted: ['All three don set. Run go the gate!', 'Correct! Now commot for north gate!'],
   marked: ['I see dem. Dem don mark.'],
+  sniper: ['Sniper dey up the tower! Watch the red light!'],
   stealthStart: ['Slow, slow. No make dem see you.', 'Quiet, oga. Plant the charges.'],
   win: ['You survive! Na wah!', 'Correct oga! Dem no fit finish you!'],
   lose: ['Dem don finish you. Try again.', 'E don do. Reload your life.'],

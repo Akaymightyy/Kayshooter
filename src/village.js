@@ -179,6 +179,18 @@ export function buildVillage(world, { lowEnd = false } = {}) {
     palm(x, z); placed++;
   }
 
+  // ---------- sniper tower (market, covers the road to the north gate) ----------
+  const TX = 10, TZ = -16;
+  for (const [dx, dz] of [[-1.6, -1.6], [1.6, -1.6], [-1.6, 1.6], [1.6, 1.6]]) solid(0.4, 8, 0.4, MAT.plank, TX + dx, 4, TZ + dz);
+  for (const y of [2.6, 5.4]) for (const s of [-1.6, 1.6]) { vbox(3.6, 0.14, 0.14, MAT.plank, TX, y, TZ + s); vbox(0.14, 0.14, 3.6, MAT.plank, TX + s, y, TZ); }
+  solid(4.8, 0.3, 4.8, MAT.plank, TX, 8.0, TZ, 'wall');
+  solid(4.8, 1.0, 0.2, MAT.plank, TX, 8.65, TZ - 2.3); solid(0.2, 1.0, 4.8, MAT.plank, TX - 2.3, 8.65, TZ); solid(0.2, 1.0, 4.8, MAT.plank, TX + 2.3, 8.65, TZ);
+  solid(1.4, 1.0, 0.2, MAT.plank, TX - 1.7, 8.65, TZ + 2.3); solid(1.4, 1.0, 0.2, MAT.plank, TX + 1.7, 8.65, TZ + 2.3);
+  for (const [dx, dz] of [[-2.3, -2.3], [2.3, -2.3], [-2.3, 2.3], [2.3, 2.3]]) vbox(0.16, 3.2, 0.16, MAT.plank, TX + dx, 9.7, TZ + dz);
+  addGeo(boxGeo(5.6, 0.12, 5.6), MAT.zinc, TX, 11.4, TZ, 0, 0, 0);
+  for (let y = 0.5; y < 8.1; y += 0.45) vbox(0.9, 0.07, 0.07, MAT.black, TX, y, TZ + 2.5);
+  vbox(0.07, 8.2, 0.07, MAT.black, TX - 0.45, 4.1, TZ + 2.5); vbox(0.07, 8.2, 0.07, MAT.black, TX + 0.45, 4.1, TZ + 2.5);
+
   // ---------- low walls, lorry, pickup, barrels: cover ----------
   const low = (x, z, w, d) => solid(w, 1.3, d, MAT.fence, x, 0.65, z, 'wall');
   [[-8, -20, 7, 0.4], [9, -22, 6, 0.4], [-9, 22, 6, 0.4], [10, 24, 7, 0.4], [-40, -4, 0.4, 7], [40, 8, 0.4, 7], [-26, 4, 5, 0.4], [26, -4, 5, 0.4], [-52, 24, 0.4, 6], [54, -22, 0.4, 6], [-24, -24, 0.4, 6], [24, 26, 0.4, 6]].forEach((a) => low(...a));
@@ -238,11 +250,13 @@ export function buildVillage(world, { lowEnd = false } = {}) {
     { p: W(46, 8), patrol: [W(46, 8), W(40, 20), W(54, 22)] }, { p: W(32, 24), patrol: [W(32, 24), W(22, 28), W(32, 30)] },
     { p: W(-8, 30), patrol: [], sentry: 0 }, { p: W(-20, 26), patrol: [W(-20, 26), W(-8, 26), W(-8, 40)] },
     { p: W(40, -20), patrol: [W(40, -20), W(48, -22), W(30, -26)] }, { p: W(8, -8), patrol: [W(8, -8), W(-8, -8), W(-8, 8), W(8, 8)] },
+    { p: [OX + TX, 8.2, TZ], patrol: [], sentry: Math.PI, sniper: true },
   ];
 
   const spawns = {
     player: [OX, 0, 46, 0],
     enemies: [], allies: [], ffa: [], train: [], zones: [], zombie: [], ffaDoors: [], lurk: [],
+    tower: { x: OX + TX, z: TZ, ladder: { x: OX + TX, z: TZ + 2.5 }, topY: 8.15, top: { x: OX + TX, z: TZ + 1.2 } },
     guards, sites, gate: { x: gate.x + OX, z: gate.z, r: gate.r },
   };
   for (const s of sites) { s.x += OX; }

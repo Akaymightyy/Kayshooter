@@ -4,6 +4,7 @@ import { Bot } from './bots.js';
 import { Zombie } from './zombies.js';
 import { Naija } from './naija.js';
 import { Stealth } from './stealth.js';
+import { glowSprite } from './textures.js';
 import { WEAPONS } from './weapons.js';
 import { segBox, segSphere } from './effects.js';
 
@@ -215,6 +216,11 @@ export class Game {
       b.st = { aw: 0, sus: false, t: Math.random() * 6 };
       if (g.sentry !== undefined) b.yaw = g.sentry;
       b.speed = b.baseSpeed = 3.4;
+      if (g.sniper) { // tower sniper: long narrow view, one hard-hitting shot after a red laser warning
+        b.sniper = true; b.vr = 80; b.vcone = 0.32; b.sweep = 1.6; b.hp = 70;
+        const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowSprite('rgba(255,255,255,1)', 'rgba(255,230,160,0)'), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+        sp.position.set(0, 1.45, 0.75); b.group.add(sp); b.glint = sp;
+      }
       this.bots.push(b);
     });
     this.ctx.player.switchWeapon(3); // silenced rifle

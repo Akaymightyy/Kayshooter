@@ -192,6 +192,8 @@ export class Bot {
     this.deadT = 0;
     this.ctx.fx.killEffect(this.chestPos.clone());
     this.ctx.fx.bloodPool({ x: this.pos.x, z: this.pos.z, ground: this.pos.y });
+    if (this.laser) { this.ctx.scene.remove(this.laser); this.laser.geometry.dispose(); this.laser = null; }
+    if (this.glint) this.glint.visible = false;
     if (this.st && this.ctx.game.stealth) this.ctx.game.stealth.bodies.push({ x: this.pos.x, z: this.pos.z, t: 45 });
     this._startDeath();
     this.ctx.game.onBotDeath(this, fromPlayer, false, killer);
@@ -541,7 +543,8 @@ export class Bot {
       if (dx * dx + dz * dz < dm.r * dm.r || dm.t > dm.wait) this.ctx.game.burst(this);
       else { this.vel.x = this.vel.z = 0; this.yaw = dm.yaw; this._applyPhysics(dt); this._animate(dt, false); return; }
     }
-    if (this.st && !this.alerted) { this._stealthUpdate(dt); return; }
+    if (this.st && !this.alerted) { this._stealthUpdate(dt); if (this.glint) this._glintUpdate(dt); return; }
+    if (this.sniper && this.alerted) { this._sniperUpdate(dt); return; }
     if (this.burstT > 0) { // just came through the door: sprint at the player for a moment
       this.burstT -= dt;
       if (this.burstT <= 0) this.speed = this.baseSpeed;
@@ -690,13 +693,13 @@ export class Bot {
     const dx = pl.pos.x - this.pos.x, dz = pl.pos.z - this.pos.z;
     const dist = Math.hypot(dx, dz);
     const crouch = !!pl.crouch;
-    const range = 36 * (crouch ? 0.6 : 1);
+    const range = (this.vr || 36) * (crouch ? 0.6 : 1);
     let moving = false, seen = false;
 
     // ---- vision cone ----
     if (pl.alive && dist < range) {
       let da = Math.atan2(dx, dz) - this.yaw; da = Math.atan2(Math.sin(da), Math.cos(da));
-      if (Math.abs(da) < 0.95 || dist < 2.2) {
+      if (Math.abs(da) < (this.vcone || 0.95) || dist < 2.2) {
         st.losT = (st.losT || 0) - dt;
         if (st.losT <= 0) { st.losT = 0.15; st.vis = this._canSee(V3(pl.pos.x, pl.pos.y + (crouch ? 0.8 : 1.3), pl.pos.z)); }
         seen = !!st.vis;
@@ -739,10 +742,59 @@ export class Bot {
       if (d < 1.0) this.patrolIdx = (this.patrolIdx + 1) % this.patrolPts.length;
     } else {
       this.vel.x = this.vel.z = 0; // sentry: scan left and right
-      turn((st.base ?? (st.base = this.yaw)) + Math.sin(st.t * 0.6) * 0.9, 1.2);
+      turn((st.base ?? (st.base = this.yaw)) + Math.sin(st.t * (this.sniper ? 0.35 : 0.6)) * (this.sweep || 0.9), 1.2);
     }
     this._applyPhysics(dt);
     this._animate(dt, moving);
+  }
+
+  // ---------------- tower sniper ----------------
+  _glintUpdate(dt) { // a scope glint that gives the sniper away to a careful player
+    const k = 0.7 + 0.5 * Math.sin((this.st.t || 0) * 5);
+    this.glint.scale.set(0.9 * k, 0.9 * k, 1);
+  }
+
+  _sniperUpdate(dt) {
+    const pl = this.ctx.player, fx = this.ctx.fx, game = this.ctx.game;
+    this.hurtT = Math.max(0, this.hurtT - dt);
+    if (this.markT > 0) this.markT -= dt;
+    this.vel.x = this.vel.z = 0;
+    if (this.glint) this._glintUpdate(dt);
+    const eye = V3(pl.pos.x, pl.pos.y + (pl.crouch ? 0.9 : 1.3), pl.pos.z);
+    const dx = eye.x - this.pos.x, dz = eye.z - this.pos.z, dist = Math.hypot(dx, dz);
+    this.sT = (this.sT || 0) - dt;
+    if (this.sT <= 0) { this.sT = 0.2; this.sSee = pl.alive && dist < 100 && this._canSee(eye); }
+    if (!this.laser) {
+      const g = new THREE.BufferGeometry().setFromPoints([V3(), V3(0, 0, 1)]);
+      this.laser = new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0xff2a1a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+      this.laser.frustumCulled = false; this.ctx.scene.add(this.laser);
+    }
+    const muzzle = V3(this.pos.x + Math.sin(this.yaw) * 0.8, this.pos.y + 1.5, this.pos.z + Math.cos(this.yaw) * 0.8);
+    if (this.sSee) {
+      this.yaw = Math.atan2(dx, dz);
+      if (this.aimT === undefined) this.aimT = 0;
+      if (this.aimT < 0) this.aimT += dt; else { if (this.aimT === 0) this.ctx.audio.boltRack(); this.aimT += dt; }
+    } else this.aimT = Math.min(0, Math.max(this.aimT || 0, 0) - dt * 1.5) || 0;
+    const lk = this.aimT > 0 ? Math.min(1, this.aimT / 1.25) : 0;
+    const pos = this.laser.geometry.attributes.position;
+    pos.setXYZ(0, muzzle.x, muzzle.y, muzzle.z); pos.setXYZ(1, eye.x, eye.y - 0.2, eye.z); pos.needsUpdate = true;
+    this.laser.material.opacity = lk * 0.9;
+    if (this.aimT >= 1.25) {
+      this.aimT = -2.2;
+      const dir = V3(eye.x - muzzle.x, eye.y - 0.2 - muzzle.y, eye.z - muzzle.z).normalize();
+      dir.x += (Math.random() - 0.5) * 0.012; dir.y += (Math.random() - 0.5) * 0.012; dir.z += (Math.random() - 0.5) * 0.012;
+      const far = muzzle.distanceTo(eye);
+      _ray.set(muzzle, dir.clone().normalize()); _ray.far = far;
+      const blocked = _ray.intersectObjects(this.ctx.world.losMeshes, false).length > 0;
+      const tr = new THREE.Line(new THREE.BufferGeometry().setFromPoints([muzzle, muzzle.clone().addScaledVector(dir, far)]),
+        new THREE.LineBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+      tr.frustumCulled = false; this.ctx.scene.add(tr); setTimeout(() => { this.ctx.scene.remove(tr); tr.geometry.dispose(); tr.material.dispose(); }, 90);
+      fx.muzzle(muzzle, dir, 0xffc46a);
+      const sp = game.spatial(muzzle); this.ctx.audio.gun('sniper', { pan: sp.pan, vol: sp.vol, far: true });
+      const miss = Math.abs(dir.dot(V3(eye.x - muzzle.x, eye.y - 0.2 - muzzle.y, eye.z - muzzle.z).normalize())) < 0.9995;
+      if (!blocked && !miss && pl.alive) pl.takeDamage(55, muzzle, dir);
+    }
+    this._animate(dt, false);
   }
 
   _huntPoint() {
