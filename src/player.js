@@ -188,6 +188,8 @@ export class Player {
   // ---------------- input ----------------
   onKey(code, down) {
     this.keys[code] = down;
+    const sx = this.ctx.game.stealth;
+    if (code === 'KeyQ' && sx && this.ctx.game.mode === 'stealth') { if (down) sx.openWheel(); else sx.closeWheel(true); return; } // weapon wheel
     if (!down) return;
     if (/^Digit[1-6]$/.test(code)) this.switchWeapon(+code.slice(5) - 1);
     if (code === 'KeyQ') this.switchWeapon(this.wi + 1);
@@ -201,6 +203,8 @@ export class Player {
 
   look(dx, dy) {
     if (!this.alive) return;
+    const sx = this.ctx.game.stealth;
+    if (sx && sx.wheelOpen) { sx.wheelMove(dx, dy); return; }
     const sens = 0.0021 * (this.sens || 1) * (this.fov / CONFIG.FOV) * (this.aimSlow || 1);
     this.yaw -= dx * sens;
     this.pitch -= dy * sens;
