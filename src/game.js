@@ -188,10 +188,14 @@ export class Game {
       camera.add(this.flash, this.flash.target);
     }
     const indoor = world.facility.on;
-    // soft beam outdoors (320 blew crates and zombies out to white); indoors it is the main light, so wider and stronger
-    this.flash.angle = indoor ? 0.62 : 0.42; this.flash.penumbra = indoor ? 0.6 : 0.75;
-    this.flash.decay = indoor ? 1.15 : 1.7; this.flash.distance = indoor ? 70 : 60;
-    this.flash.intensity = indoor ? 160 : (on || bc) ? 95 : 0;
+    // Physical falloff (decay 2, intensity in candela). Full power only in zombie night or bodycam;
+    // on the facility the beam doubles as a soft corridor fill. The old 95-160 with decay 1.15
+    // nuked every close wall to pure white.
+    this.flash.angle = indoor ? 0.58 : 0.44;
+    this.flash.penumbra = indoor ? 0.65 : 0.8;
+    this.flash.decay = 2;
+    this.flash.distance = indoor ? 34 : 26;
+    this.flash.intensity = indoor ? (on ? 48 : bc ? 34 : 20) : (on || bc) ? 26 : 0;
   }
 
   _spawnZombieMode(fac) {

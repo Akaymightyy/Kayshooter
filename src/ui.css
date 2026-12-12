@@ -42,7 +42,9 @@ button { cursor: pointer; border: 0; color: inherit; background: none; -webkit-t
 .ic { width: 14px; height: 14px; display: inline-block; transform: rotate(45deg); }
 .ic.cr { background: var(--olive-hi); } .ic.gd { background: var(--ora); }
 
-.lb-mid { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 18px; min-height: 0; }
+.lb-mid { flex: 1; display: flex; flex-direction: column; justify-content: safe center; gap: 18px; min-height: 0; overflow-y: auto; scrollbar-width: none; }
+.lb-mid::-webkit-scrollbar { display: none; }
+.lb-title, .lb-modes, #mapPick { flex-shrink: 0; }
 .lb-modes { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; max-width: 760px; }
 .mode {
   position: relative; text-align: left; padding: 12px 14px 12px 16px; display: flex; flex-direction: column; gap: 3px;
@@ -71,6 +73,31 @@ button { cursor: pointer; border: 0; color: inherit; background: none; -webkit-t
 }
 .play:active { transform: scale(.96); }
 @keyframes ksPulse { 50% { filter: brightness(1.18); } }
+
+/* short screens (phone landscape): compress the lobby so the top/bottom bars never
+   collide with the title or the mode cards */
+@media (max-height: 600px) {
+  #menuOverlay.lobby { padding-top: max(8px, env(safe-area-inset-top)); padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+  .lb-top { gap: 8px; }
+  .lb-profile, .lb-cur .cur { padding: 5px 10px; }
+  .lb-avatar { width: 30px; height: 30px; font-size: 16px; }
+  .lb-name { font-size: 13px; }
+  .lb-lvl { font-size: 11px; }
+  .xpbar { width: 56px; }
+  .lb-cur .cur { font-size: 13px; }
+  .lb-mid { gap: 10px; }
+  .badge { margin-bottom: 4px; font-size: 10px; letter-spacing: .22em; }
+  #menuOverlay h1 { font-size: clamp(24px, 7vh, 44px); }
+  .lb-modes { grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 8px; max-width: 720px; }
+  .mode { padding: 8px 10px 8px 12px; }
+  .mode-name { font-size: 13px; }
+  .mode-desc { font-size: 9px; }
+  #mapPick { margin: 0 0 2px !important; }
+  #mapPick button { padding: 6px 6px !important; }
+  #lobbyNav { gap: 6px; }
+  #lobbyNav button { padding: 8px 12px; font-size: 12px; }
+  .play { font-size: 19px; padding: 10px 38px 10px 46px; }
+}
 
 /* ---------- end screen ---------- */
 #endOverlay h1 { font-size: clamp(40px, 9vw, 78px); }
