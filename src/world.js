@@ -65,10 +65,10 @@ export class World {
     if (on) { // indoor lighting: no sun, soft bounce light, short dark fog
       this.sun.intensity = 0;
       this.hemi.color.set(dark ? 0x7a5a52 : 0xf1ead8); this.hemi.groundColor.set(dark ? 0x2a1a18 : 0x7a6a56);
-      this.hemi.intensity = dark ? 0.55 : 1.25;
+      this.hemi.intensity = dark ? 0.95 : 1.3;
       this.scene.environmentIntensity = dark ? 0.1 : 0.32;
-      this.scene.fog.color.set(dark ? 0x140807 : 0x1a1d1f); this.scene.fog.density = dark ? 0.03 : 0.012;
-      f.pl.forEach((l) => { l.intensity = dark ? 7 : 15; l.color.set(dark ? 0xff9a7a : 0xfff0d0); });
+      this.scene.fog.color.set(dark ? 0x140807 : 0x1a1d1f); this.scene.fog.density = dark ? 0.018 : 0.011;
+      f.pl.forEach((l) => { l.intensity = dark ? 14 : 18; l.color.set(dark ? 0xff9a7a : 0xfff0d0); });
     }
   }
 
