@@ -86,12 +86,13 @@ export class Game {
 
   _applyMap(mode) {
     const { world, camera, bodycam } = this.ctx;
-    const want = Game.mapChoice() === 'facility';
-    world.setFacility(want, want && mode === 'zom');
-    camera.far = want ? 150 : 1400;
+    const ch = Game.mapChoice();
+    const want = ch === 'facility' || ch === 'ph';
+    world.setFacility(want, want && mode === 'zom', ch);
+    camera.far = ch === 'facility' ? 150 : ch === 'ph' ? 1000 : 1400;
     camera.updateProjectionMatrix();
     if (!want && bodycam) world.setYard(!!bodycam.on);
-    if (bodycam && bodycam.setIndoor) bodycam.setIndoor(want);
+    if (bodycam && bodycam.setIndoor) bodycam.setIndoor(ch === 'facility');
     return want ? world.facility : null;
   }
 

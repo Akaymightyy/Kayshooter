@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { COLORS } from './config.js';
 import { buildCanyon } from './canyon.js';
 import { buildYard } from './yard.js';
+import { buildPH } from './ph.js';
 import { buildFacility } from './facility.js';
 import { deckTexture, panelWallTexture, hazardTexture, crackTexture, glowSprite, crateTexture, containerTexture } from './textures.js';
 
@@ -37,32 +38,36 @@ export class World {
     this._buildHoloSigns();
     this.yard = buildYard(this, { lowEnd: matchMedia('(pointer: coarse)').matches });
     this.facility = buildFacility(this, { lowEnd: matchMedia('(pointer: coarse)').matches });
+    this.facility.key = 'facility';
+    this.facilities = { facility: this.facility };
     for (const c of this.facility.colliders) c.gone = true; // map is off until a round asks for it
   }
 
-  /** Switch to / from the underground facility. `dark` = horror lighting for zombie mode. */
-  setFacility(on, dark = false) {
-    const f = this.facility;
-    if (on === f.on && (!on || this._facDark === dark)) return;
-    if (on && !f.on) {
-      this._gone = [];
-      for (const c of this.colliders) if (!c.facility && !c.gone) { c.gone = true; this._gone.push(c); }
-      for (const c of f.colliders) c.gone = false;
-      this._hiddenLos = this.losMeshes.slice(); this.losMeshes.length = 0;
-      for (const m of f.losMeshes) this.losMeshes.push(m);
-      this._hemiSave = { c: this.hemi.color.clone(), g: this.hemi.groundColor.clone() };
-      for (const can of this.canisters) { can.alive = false; can.collider.gone = true; }
-    } else if (!on && f.on) {
-      for (const c of this._gone || []) c.gone = false;
+  /** Switch to / from an enclosed map ('facility' = underground bunker, 'ph' = Port Harcourt night market). `dark` = horror lighting. */
+  setFacility(on, dark = false, which = 'facility') {
+    const cur = this.facility;
+    if (cur.on && (!on || cur.key !== which)) this._facOff(cur);
+    if (!on) return;
+    let f = this.facilities[which];
+    if (!f) {
+      f = this.facilities[which] = buildPH(this, { lowEnd: matchMedia('(pointer: coarse)').matches });
       for (const c of f.colliders) c.gone = true;
-      const drop = new Set([...f.losMeshes, ...f.doors.map((d) => d.leaf)]);
-      for (let i = this.losMeshes.length - 1; i >= 0; i--) if (drop.has(this.losMeshes[i])) this.losMeshes.splice(i, 1);
-      for (const m of this._hiddenLos || []) if (!this.losMeshes.includes(m)) this.losMeshes.push(m);
-      if (this._hemiSave) { this.hemi.color.copy(this._hemiSave.c); this.hemi.groundColor.copy(this._hemiSave.g); }
     }
+    this.facility = f;
+    if (!f.on) this._facOn(f);
     this._facDark = dark;
-    f.set(on);
-    if (on) { // indoor lighting: no sun, soft bounce light, short dark fog
+    f.set(true);
+    if (f.outdoor) { // open-air night: red gas-flare sky, dark bounce light, sodium lamps
+      this.setZombieNight(true, 'red');
+      const su = this.skyDome.material.uniforms; su.horizon.value.set(0x3c0e09); su.top.value.set(0x040206);
+      this.sunHalo.material.color.set(0x551108);
+      this.sun.intensity = 0;
+      this.hemi.color.set(0x8a5a4c); this.hemi.groundColor.set(0x1a0f0c);
+      this.hemi.intensity = dark ? 0.8 : 1.0;
+      this.scene.environmentIntensity = 0.1;
+      this.scene.fog.color.set(0x2a100c); this.scene.fog.density = dark ? 0.014 : 0.011;
+      f.lampBase = dark ? 26 : 32;
+    } else { // indoor lighting: no sun, soft bounce light, short dark fog
       this.sun.intensity = 0;
       this.hemi.color.set(dark ? 0x7a5a52 : 0xf1ead8); this.hemi.groundColor.set(dark ? 0x2a1a18 : 0x7a6a56);
       this.hemi.intensity = dark ? 0.95 : 1.3;
@@ -70,6 +75,29 @@ export class World {
       this.scene.fog.color.set(dark ? 0x140807 : 0x1a1d1f); this.scene.fog.density = dark ? 0.018 : 0.011;
       f.pl.forEach((l) => { l.intensity = dark ? 14 : 18; l.color.set(dark ? 0xff9a7a : 0xfff0d0); });
     }
+  }
+
+  _facOn(f) {
+    this.setZombieNight(false); // makes sure the daylight look is stored before we change it
+    this._gone = [];
+    for (const c of this.colliders) if (!c.facility && !c.gone) { c.gone = true; this._gone.push(c); }
+    for (const c of f.colliders) c.gone = false;
+    this._hiddenLos = this.losMeshes.slice(); this.losMeshes.length = 0;
+    for (const m of f.losMeshes) this.losMeshes.push(m);
+    this._hemiSave = { c: this.hemi.color.clone(), g: this.hemi.groundColor.clone() };
+    for (const can of this.canisters) { can.alive = false; can.collider.gone = true; }
+  }
+
+  _facOff(f) {
+    for (const c of this._gone || []) c.gone = false;
+    for (const c of f.colliders) c.gone = true;
+    const drop = new Set([...f.losMeshes, ...f.doors.map((d) => d.leaf)]);
+    for (let i = this.losMeshes.length - 1; i >= 0; i--) if (drop.has(this.losMeshes[i])) this.losMeshes.splice(i, 1);
+    for (const m of this._hiddenLos || []) if (!this.losMeshes.includes(m)) this.losMeshes.push(m);
+    if (this._hemiSave) { this.hemi.color.copy(this._hemiSave.c); this.hemi.groundColor.copy(this._hemiSave.g); }
+    f.set(false);
+    this.setZombieNight(false); // back to the day sky / sun / fog
+    this.skyDome.position.set(0, 0, 0); this.sunHalo.position.copy(this.sunDir).multiplyScalar(820);
   }
 
   /** Night container yard (Bodycam look): shows/hides the containers and switches their colliders. */

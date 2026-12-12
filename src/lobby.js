@@ -154,8 +154,8 @@ export function initLobby(settings, missions) {
     const cur = (() => { try { return localStorage.getItem('ks_map') || 'port'; } catch (e) { return 'port'; } })();
     const mp = document.createElement('div');
     mp.id = 'mapPick';
-    mp.style.cssText = 'display:flex;gap:8px;align-items:center;margin:0 0 10px;max-width:420px;font:600 12px Rajdhani,system-ui,sans-serif;letter-spacing:.12em;color:#b7c0a0';
-    mp.innerHTML = '<span>MAP</span>' + [['port', 'SPACEPORT'], ['facility', 'FACILITY']].map(([id, n]) =>
+    mp.style.cssText = 'display:flex;gap:8px;align-items:center;margin:0 0 10px;max-width:520px;font:600 12px Rajdhani,system-ui,sans-serif;letter-spacing:.12em;color:#b7c0a0';
+    mp.innerHTML = '<span>MAP</span>' + [['port', 'SPACEPORT'], ['facility', 'FACILITY'], ['ph', 'PORT HARCOURT']].map(([id, n]) =>
       `<button data-map="${id}" style="flex:1;padding:9px 6px;border-radius:8px;border:1px solid ${id === cur ? '#a3b955' : 'rgba(255,255,255,.18)'};background:${id === cur ? 'rgba(125,143,60,.28)' : 'rgba(0,0,0,.35)'};color:#eef2e0;font:inherit;letter-spacing:.12em">${n}</button>`).join('');
     wrap.parentNode.insertBefore(mp, wrap);
     mp.addEventListener('click', (e) => {
