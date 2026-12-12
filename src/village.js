@@ -29,7 +29,7 @@ export function buildVillage(world, { lowEnd = false } = {}) {
   const plaster = texPlaster(), signTex = texSigns();
   const stucco = (col) => new THREE.MeshStandardMaterial({ map: plaster, color: col, roughness: 0.92 });
   const MAT = {
-    dirt: new THREE.MeshStandardMaterial({ map: texDirt(), color: 0xc08a60, roughness: 0.97 }),
+    dirt: new THREE.MeshStandardMaterial({ map: texDirt(), color: 0xffc896, roughness: 0.97 }),
     road: new THREE.MeshStandardMaterial({ map: texAsphalt(), roughness: 0.7 }),
     fence: new THREE.MeshStandardMaterial({ map: texFence(), color: 0xd8b890, roughness: 0.95 }),
     zinc: new THREE.MeshStandardMaterial({ map: texZinc(), roughness: 0.65, metalness: 0.35 }),
@@ -263,9 +263,9 @@ export function buildVillage(world, { lowEnd = false } = {}) {
       const u = w.skyDome.material.uniforms;
       u.top.value.set(0x35588c); u.horizon.value.set(0xf4a85c); u.cloudCol.value.set(0xd88a58); u.stars.value = 0;
       w.scene.fog.color.set(0xd49a66); w.scene.fog.density = 0.0058;
-      w.sun.color.set(0xffa95e); w.sun.intensity = 2.7;
-      w.hemi.color.set(0xffd6a6); w.hemi.groundColor.set(0x6a4a36); w.hemi.intensity = 0.85;
-      w.scene.environmentIntensity = 0.5;
+      w.sun.color.set(0xffa95e); w.sun.intensity = 2.4;
+      w.hemi.color.set(0xfff0dc); w.hemi.groundColor.set(0xb08868); w.hemi.intensity = 2.5;
+      w.scene.environmentIntensity = 1.2;
       w.sunHalo.material.color.set(0xffb070);
     },
     onLeave(w) {
