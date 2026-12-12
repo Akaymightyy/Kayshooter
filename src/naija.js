@@ -9,10 +9,11 @@ const LINES = {
   streak: ['Shoot am! Shoot am well!', 'You dey burst dem! Correct!'],
   lowHp: ['Oga, you dey bleed o!', 'Abeg, run! Hide!'],
   breach: ['Dem dey break door o!', 'Door don open! Dem dey come!'],
+  ambush: ['Dem dey hide for the stall o!', 'Chai! E jump out!', 'Wetin be that?! Dem dey here!'],
   win: ['You survive! Na wah!', 'Correct oga! Dem no fit finish you!'],
   lose: ['Dem don finish you. Try again.', 'E don do. Reload your life.'],
 };
-const COOLDOWN = { lowHp: 14, breach: 20, streak: 10, brute: 6, clear: 6 }; // seconds, per line type
+const COOLDOWN = { lowHp: 14, breach: 20, streak: 10, brute: 6, clear: 6, ambush: 9 }; // seconds, per line type
 
 let voice = null, lastAny = 0, subEl = null, hideT = 0;
 const last = {};

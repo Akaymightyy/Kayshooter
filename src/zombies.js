@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { CONFIG } from './config.js';
 import { makeCreature } from './models.js';
 import { makeZombieHuman, humansReady } from './humans.js';
+import { Naija } from './naija.js';
 import { makeEnemyTag, updateTag } from './tags.js';
 
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -22,7 +23,7 @@ export const ZOMBIE_TYPES = {
 };
 
 export class Zombie {
-  constructor(ctx, typeKey, x, y, z, name, wave = 1) {
+  constructor(ctx, typeKey, x, y, z, name, wave = 1, opts = {}) {
     const T = ZOMBIE_TYPES[typeKey];
     this.ctx = ctx;
     this.type = typeKey;
@@ -33,6 +34,8 @@ export class Zombie {
     this.name = name;
     this.sc = T.h / 1.85;
     this.wave = wave;
+    this.lurk = !!opts.lurk; // hides motionless in the dark until the player walks past
+    this.burstT = 0;
     this.hp = T.hp * (1 + 0.07 * (wave - 1));
     this.alive = true;
     this.pos = V3(x, y, z);
@@ -48,7 +51,7 @@ export class Zombie {
     this.hurtT = 0;
     this.flashT = 0;
     this.deadT = 0;
-    this.spawnT = 0;
+    this.spawnT = opts.lurk ? 5 : 0;
     this.groanT = 1 + Math.random() * 4;
     this.jumpCd = 0;
     this.stuckT = 0;
@@ -124,7 +127,17 @@ export class Zombie {
       this.hitReactT = 0.45 * k;
       if (kickDir) { this.vel.x += kickDir.x * 1.6 * k; this.vel.z += kickDir.z * 1.6 * k; }
     }
+    if (this.lurk) this._wake();
     if (this.hp <= 0) this.die(fromPlayer, kickDir, killer);
+  }
+
+  _wake() {
+    if (!this.lurk) return;
+    this.lurk = false; this.burstT = 2.2;
+    const sp = this.ctx.game.spatial(this.pos);
+    this.ctx.audio.zombieAttack(sp.pan, Math.min(1, sp.vol * 1.5));
+    this.ctx.audio.doorBang(sp.pan, Math.min(1, sp.vol * 0.9));
+    Naija.say('ambush');
   }
 
   _flash(on) {
@@ -254,7 +267,12 @@ export class Zombie {
     // ---- brain ----
     let moving = false;
     const emerging = this.spawnT < 0.7;
-    const tgt = this.target && this.target.obj;
+    if (this.lurk) {
+      const pp = this.ctx.player.pos;
+      if (Math.hypot(pp.x - this.pos.x, pp.z - this.pos.z) < 8 && Math.abs(pp.y - this.pos.y) < 3) this._wake();
+    }
+    this.burstT -= dt;
+    const tgt = !this.lurk && this.target && this.target.obj;
     const sc = this.sc;
     if (tgt && tgt.alive !== false && !emerging) {
       let dx = tgt.pos.x - this.pos.x, dz = tgt.pos.z - this.pos.z;
@@ -266,7 +284,7 @@ export class Zombie {
         cdx += tgt.vel.x * lead; cdz += tgt.vel.z * lead;
       }
       // charge: a windup roar, then a short burst of speed
-      let spdMul = 1;
+      let spdMul = this.burstT > 0 ? 1.6 : 1; // sprint out of the hiding place
       if (this.cfg.charge) {
         this.chargeCd = (this.chargeCd ?? 2 + Math.random() * 2) - dt;
         if (this.charging > 0) { this.charging -= dt; spdMul = this.cfg.charge; if (d < 1.6 * sc) this.charging = 0; }
