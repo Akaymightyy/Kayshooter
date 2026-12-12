@@ -222,9 +222,9 @@ export class Game {
     const n = ++this.wave;
     const total = 6 + n * 3;
     const q = [];
-    const brutes = n >= 4 ? Math.floor((n - 1) / 3) : 0;
+    const brutes = n >= 3 ? Math.floor(n / 3) : 0;
     for (let i = 0; i < brutes; i++) q.push('brute');
-    const heavies = n >= 3 ? Math.min(3, Math.floor((n - 1) / 2)) : 0;
+    const heavies = n >= 2 ? Math.min(4, Math.ceil(n / 2)) : 0;
     for (let i = 0; i < heavies; i++) q.push('heavy');
     const runnerW = n >= 2 ? Math.min(0.45, 0.15 + 0.03 * n) : 0;
     const lurchW = n >= 4 ? Math.min(0.3, 0.1 + 0.02 * n) : 0;

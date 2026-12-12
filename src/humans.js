@@ -119,7 +119,7 @@ export function makeZombieHuman(typeKey, T) {
   const B = createBase(T.h, 'enemy');
   if (!B) return null;
   const { body, mixer, clips, mats, root, upright, bone, fingers } = B;
-  const wide = { heavy: 1.16, brute: 1.28, runner: 0.93 }[typeKey] || 1;
+  const wide = T.fat || { runner: 0.93 }[typeKey] || 1;
   body.scale.x *= wide; body.scale.z *= wide;
 
   // sickly skin: decayed palette, grime and blood painted over the original texture (one canvas per type, shared)
