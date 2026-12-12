@@ -26,6 +26,7 @@ export function initTouch(player, game, dom) {
     #tbAct { O: 24px; bottom: 270px; width: 66px; height: 66px; border-color: #ffc040; }
     #tbCrouch { O: 100px; bottom: 226px; width: 58px; height: 58px; font-size: 10px; }
     #tbMark { O: 174px; bottom: 196px; width: 50px; height: 50px; font-size: 10px; }
+    #tbWheel { O: 96px; bottom: 296px; width: 52px; height: 52px; font-size: 10px; border-color: #ffc040; }
     #tbCrouch.on { background: rgba(163,185,85,.7); }
     #tbSide { S: 60px; bottom: 184px; width: 38px; height: 38px; font-size: 18px; opacity: .55; }
     #joyBase { position: absolute; S: 30px; bottom: 34px; width: 140px; height: 140px; border-radius: 50%; pointer-events: auto;
@@ -58,7 +59,8 @@ export function initTouch(player, game, dom) {
     <div class="tb" id="tbAim" data-tb="aim">AIM</div>
     <div class="tb stb" id="tbAct" data-tb="act">ACT</div>
     <div class="tb stb" id="tbCrouch" data-tb="crouch">CROUCH</div>
-    <div class="tb stb" id="tbMark" data-tb="mark">MARK</div>`;
+    <div class="tb stb" id="tbMark" data-tb="mark">MARK</div>
+    <div class="tb stb" id="tbWheel" data-tb="wheel">GEAR</div>`;
   document.body.appendChild(ui);
   const joyBase = ui.querySelector('#joyBase'), joyKnob = ui.querySelector('#joyKnob');
 
@@ -82,6 +84,7 @@ export function initTouch(player, game, dom) {
     else if (k === 'gren' && down) { player.onKey('KeyG', true); buzz(14); }
     else if (k === 'act') player.onKey('KeyE', down);
     else if (k === 'crouch' && down) { player.onKey('KeyC', true); ui.querySelector('#tbCrouch').classList.toggle('on', player.crouch); buzz(8); }
+    else if (k === 'wheel' && down) { const sx = game.stealth; if (sx) { sx.wheelOpen ? sx.closeWheel(false) : sx.openWheel(); } buzz(10); }
     else if (k === 'mark' && down) { player.onKey('KeyB', true); buzz(12); }
     else if (k === 'aim' && down) { player.ads = !player.ads; buzz(8); }
     else if (/^w\d$/.test(k) && down) { player.switchWeapon(+k[1]); buzz(10); }
