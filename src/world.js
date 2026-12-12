@@ -4,6 +4,7 @@ import { buildCanyon } from './canyon.js';
 import { buildYard } from './yard.js';
 import { buildPH } from './ph.js';
 import { buildVillage } from './village.js';
+import { buildAbuja } from './abuja.js';
 import { buildFacility } from './facility.js';
 import { deckTexture, panelWallTexture, hazardTexture, crackTexture, glowSprite, crateTexture, containerTexture } from './textures.js';
 
@@ -52,7 +53,7 @@ export class World {
     let f = this.facilities[which];
     if (!f) {
       const lowEnd = matchMedia('(pointer: coarse)').matches;
-      f = this.facilities[which] = which === 'village' ? buildVillage(this, { lowEnd }) : buildPH(this, { lowEnd });
+      f = this.facilities[which] = which === 'village' ? buildVillage(this, { lowEnd }) : which === 'abuja' ? buildAbuja(this, { lowEnd }) : buildPH(this, { lowEnd });
       for (const c of f.colliders) c.gone = true;
     }
     this.facility = f;
