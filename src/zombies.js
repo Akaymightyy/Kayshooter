@@ -34,6 +34,8 @@ export class Zombie {
     this.name = name;
     this.sc = T.h / 1.85;
     this.wave = wave;
+    this.vp = 0.88 + Math.random() * 0.26; // this zombie's own voice
+    this.noticed = false; this.voiceT = 0;
     this.lurk = !!opts.lurk; // hides motionless in the dark until the player walks past
     this.burstT = 0;
     this.hp = T.hp * (1 + 0.07 * (wave - 1));
@@ -119,6 +121,10 @@ export class Zombie {
     this.hp -= dmg;
     const fx = this.ctx.fx;
     fx.impact(hitPos, V3(0, 0.4, 0.9).normalize(), 0x8a0b0b);
+    if (this.hp > 0 && this.voiceT <= 0) {
+      this.voiceT = 0.5; const sp = this.ctx.game.spatial(this.pos);
+      this.ctx.audio.zombieVoice(this.type, 'hurt', sp.pan, Math.min(1.2, sp.vol * 1.3), this.vp);
+    }
     if (this.hp > 0 && dmg > 12) {
       // hurt feedback: red flash + stagger (HitReact clip when the model has one) + slight shove
       this.flashT = 0.14;
@@ -160,7 +166,7 @@ export class Zombie {
     const cp = this.chestPos.clone();
     for (let i = 0; i < 3; i++) this.ctx.fx.impact(cp, V3(Math.random() - 0.5, 0.6, Math.random() - 0.5).normalize(), 0x7a0808);
     const { pan, vol } = this.ctx.game.spatial(this.pos);
-    this.ctx.audio.zombieDie(pan, vol, this.cfg.pitch);
+    this.ctx.audio.zombieDie(pan, Math.min(1.4, vol * 1.4), this.vp, this.type);
     // real Death clip when the model ships one, else freeze pose and topple in _updateDeath
     const death = this._clip('Death');
     if (death) { this.deathClip = true; this._play(death, { once: true, fade: 0.08 }); }
@@ -262,7 +268,11 @@ export class Zombie {
     else if (this.flashT !== 0 && this.flashT <= 0) { this._flash(false); this.flashT = 0; }
 
     this.tickT -= dt;
-    if (this.tickT <= 0) { this.tickT = 0.3 + Math.random() * 0.15; this.target = this._pickTarget(); }
+    if (this.tickT <= 0) { this.tickT = 0.3 + Math.random() * 0.15; this.target = this._pickTarget();
+      if (this.target && !this.noticed && !this.lurk && this.target.isPlayer) { // first sight of the player: a shout
+        this.noticed = true; const sp = this.ctx.game.spatial(this.pos);
+        if (sp.vol > 0.05) this.ctx.audio.zombieVoice(this.type, 'notice', sp.pan, Math.min(1.4, sp.vol * 1.5), this.vp);
+      } }
 
     // ---- brain ----
     let moving = false;
@@ -295,6 +305,7 @@ export class Zombie {
           && (!this.ctx.world.facility.on || this.ctx.world.facility.clearLine(this.pos.x, this.pos.z, tgt.pos.x, tgt.pos.z))) {
           this.windup = 0.45; this.chargeCd = 5 + Math.random() * 3;
           const sp = game.spatial(this.pos); this.ctx.audio.zombieAttack(sp.pan * 0.5, Math.min(1, sp.vol * 1.3));
+          this.ctx.audio.zombieVoice(this.type, 'notice', sp.pan * 0.5, Math.min(1.4, sp.vol * 1.6), this.vp);
         }
       }
       let diff = Math.atan2(cdx, cdz) - this.yaw;
@@ -317,6 +328,7 @@ export class Zombie {
         this.vel.x += (dx / d) * 2.4; this.vel.z += (dz / d) * 2.4;
         const sp = game.spatial(this.pos);
         this.ctx.audio.zombieAttack(sp.pan, sp.vol);
+        this.ctx.audio.zombieVoice(this.type, 'attack', sp.pan, Math.min(1.3, sp.vol * 1.5), this.vp);
       } else if (d > reach * 0.75 && this.hurtT <= 0) {
         const cl = Math.hypot(cdx, cdz) || 1;
         let nx = cdx / cl, nz = cdz / cl;
@@ -410,11 +422,11 @@ export class Zombie {
     }
 
     // ---- groans ----
-    this.groanT -= dt;
+    this.groanT -= dt; this.voiceT -= dt;
     if (this.groanT <= 0) {
-      this.groanT = 4 + Math.random() * 7;
+      this.groanT = 2.5 + Math.random() * 4.5;
       const sp = game.spatial(this.pos);
-      if (sp.vol > 0.1) this.ctx.audio.zombieGroan(sp.pan, sp.vol * 0.8, this.cfg.pitch);
+      if (sp.vol > 0.05) this.ctx.audio.zombieVoice(this.type, 'idle', sp.pan, Math.min(1.3, sp.vol * 1.3), this.vp);
     }
   }
 

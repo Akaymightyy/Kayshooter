@@ -21,6 +21,24 @@ const EXTRA_FILES = {
   flesh_1: 'impact-flesh-1.mp3', flesh_2: 'impact-flesh-2.mp3', boom_1: 'boom-1.wav',
 };
 
+// voice profiles: base pitch, wobble, breath noise, formants [from, to, Q, gain]
+const ZV = {
+  walker:  { f: 105, lfo: 5,  ld: 7,  noise: 0.3, nf: 900,  g: 1.0, dur: 1.0, wave: 'sawtooth', form: [[520, 320, 5, 1], [1050, 700, 6, 0.55], [2300, 1500, 8, 0.2]] },
+  husk:    { f: 150, lfo: 9,  ld: 14, noise: 0.8, nf: 2200, g: 0.9, dur: 0.85, wave: 'sawtooth', form: [[700, 500, 4, 0.8], [1700, 1100, 5, 0.6], [3000, 2200, 6, 0.3]] },
+  runner:  { f: 270, lfo: 15, ld: 30, noise: 0.45, nf: 2600, g: 0.95, dur: 0.7, wave: 'sawtooth', form: [[850, 1200, 6, 0.8], [1800, 2400, 7, 0.7], [3200, 3800, 8, 0.3]] },
+  lurcher: { f: 92,  lfo: 11, ld: 18, noise: 0.55, nf: 600,  g: 1.0, dur: 1.1, wave: 'square',   form: [[380, 260, 6, 1], [800, 520, 7, 0.6], [1500, 900, 8, 0.2]] },
+  heavy:   { f: 72,  lfo: 4,  ld: 9,  noise: 0.4, nf: 500,  g: 1.25, dur: 1.2, wave: 'sawtooth', form: [[330, 220, 5, 1], [700, 450, 6, 0.6], [1400, 800, 8, 0.2]] },
+  brute:   { f: 52,  lfo: 3,  ld: 8,  noise: 0.55, nf: 380, g: 1.5, dur: 1.5, wave: 'sawtooth', form: [[250, 170, 5, 1.1], [560, 360, 6, 0.7], [1100, 650, 8, 0.25]] },
+};
+// kinds: duration, pitch mult, start/end pitch shape, loudness, attack, breath
+const ZK = {
+  idle:   { dur: 1.2,  pm: 1.0,  s0: 1.0, s1: 0.6,  g: 0.7, att: 0.2,  n: 1 },
+  notice: { dur: 1.5,  pm: 1.15, s0: 0.8, s1: 1.25, g: 1.2, att: 0.15, n: 1.3 },
+  attack: { dur: 0.38, pm: 1.1,  s0: 1.1, s1: 0.7,  g: 1.1, att: 0.1,  n: 1.6 },
+  hurt:   { dur: 0.32, pm: 1.35, s0: 1.2, s1: 0.8,  g: 0.9, att: 0.08, n: 1.2 },
+  die:    { dur: 1.1,  pm: 0.85, s0: 1.0, s1: 0.4,  g: 1.1, att: 0.1,  n: 1.1 },
+};
+
 export class SoundEngine {
   constructor() {
     this.ctx = null;
@@ -205,7 +223,45 @@ export class SoundEngine {
     const stop = t0 + dur + 0.1;
     o.stop(stop); lfo.stop(stop); n.stop(stop);
   }
-  zombieDie(pan = 0, vol = 1, pitch = 1) { this.zombieGroan(pan, vol * 1.1, pitch * 0.78); }
+  zombieDie(pan = 0, vol = 1, pitch = 1, type = null) {
+    if (type) return this.zombieVoice(type, 'die', pan, vol * 1.1, pitch);
+    this.zombieGroan(pan, vol * 1.1, pitch * 0.78);
+  }
+  /**
+   * One voice per zombie kind. kind: idle | notice | attack | hurt | die.
+   * vp = this zombie's own pitch (so two walkers never sound identical).
+   */
+  zombieVoice(type, kind = 'idle', pan = 0, vol = 1, vp = 1) {
+    if (!this.enabled) return;
+    const P = ZV[type] || ZV.walker, K = ZK[kind] || ZK.idle;
+    const c = this.ctx, t0 = this.now();
+    const dur = K.dur * P.dur * (0.9 + Math.random() * 0.25);
+    const base = P.f * vp * K.pm;
+    const o = c.createOscillator(); o.type = P.wave;
+    o.frequency.setValueAtTime(base * K.s0 * (0.94 + Math.random() * 0.12), t0);
+    o.frequency.linearRampToValueAtTime(base * K.s1, t0 + dur);
+    const lfo = c.createOscillator(); lfo.frequency.value = P.lfo * (0.85 + Math.random() * 0.3);
+    const lg = c.createGain(); lg.gain.value = P.ld * vp; lfo.connect(lg); lg.connect(o.frequency);
+    const out = c.createGain();
+    out.gain.setValueAtTime(0.0001, t0);
+    out.gain.exponentialRampToValueAtTime(Math.max(0.001, 0.55 * vol * K.g * P.g), t0 + dur * K.att);
+    out.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    for (const [f0, f1, q, g] of P.form) {
+      const f = c.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = q;
+      f.frequency.setValueAtTime(f0 * vp, t0); f.frequency.linearRampToValueAtTime(f1 * vp, t0 + dur);
+      const gn = c.createGain(); gn.gain.value = g; o.connect(f); f.connect(gn); gn.connect(out);
+    }
+    const n = c.createBufferSource(); n.buffer = this.noiseBuffer; n.loop = true;
+    const nf = c.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = P.nf; nf.Q.value = 1.1;
+    const ng = c.createGain(); ng.gain.value = P.noise * K.n; n.connect(nf); nf.connect(ng); ng.connect(out);
+    let end = out;
+    if (pan && c.createStereoPanner) { const sp = c.createStereoPanner(); sp.pan.value = pan; out.connect(sp); end = sp; }
+    end.connect(this.master);
+    if (this.reverb) { const r = c.createGain(); r.gain.value = 0.22; end.connect(r); r.connect(this.reverb); }
+    o.start(t0); lfo.start(t0); n.start(t0);
+    const stop = t0 + dur + 0.1;
+    o.stop(stop); lfo.stop(stop); n.stop(stop);
+  }
   doorBang(pan = 0, vol = 1) {
     this._tone(0.22, { type: 'sine', f0: 120, f1: 45, gain: 0.55 * vol, at: 0 });
     this._noise(0.16, { type: 'lowpass', freq: 800, gain: 0.4 * vol });

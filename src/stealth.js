@@ -114,7 +114,7 @@ export class Stealth {
   }
 
   stop() {
-    this.active = false;
+    this.active = false; this.climb = null; this.ctx.player.climbing = false;
     document.body.classList.remove('stealth');
     this.promptEl.style.display = 'none'; this.vig.style.opacity = 0; this.closeWheel(false);
     this.mkEls.forEach((e) => e.remove()); this.mkEls = [];
@@ -271,12 +271,13 @@ export class Stealth {
       if (pp.y < 1.2 && dl < 1.7) { prompt = '[E] · CLIMB THE TOWER'; if (eEdge) this.climb = { dir: 1 }; }
       else if (pp.y > tw.topY - 0.6 && Math.hypot(pp.x - tw.top.x, pp.z - tw.top.z) < 2.2 && pp.z > tw.z + 0.4) { prompt = '[E] · CLIMB DOWN'; if (eEdge) this.climb = { dir: -1 }; }
     }
+    player.climbing = !!this.climb;
     if (this.climb) {
       const c = this.climb; player.vel.set(0, 0, 0);
       pp.x += (tw.ladder.x - pp.x) * Math.min(1, dt * 8); pp.z += (tw.ladder.z - pp.z) * Math.min(1, dt * 8);
       pp.y += c.dir * 3.4 * dt;
-      if (c.dir > 0 && pp.y >= tw.topY) { pp.set(tw.top.x, tw.topY + 0.05, tw.top.z); this.climb = null; }
-      else if (c.dir < 0 && pp.y <= 0.05) { pp.y = 0.05; this.climb = null; }
+      if (c.dir > 0 && pp.y >= tw.topY) { pp.set(tw.top.x, tw.topY + 0.05, tw.top.z); this.climb = null; player.climbing = false; }
+      else if (c.dir < 0 && pp.y <= 0.05) { pp.y = 0.05; this.climb = null; player.climbing = false; }
       prompt = '';
     }
     if (site) {

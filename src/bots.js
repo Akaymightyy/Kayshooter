@@ -599,7 +599,9 @@ export class Bot {
       const sx = Math.cos(this.yaw) * this.strafeDir;
       const sz = -Math.sin(this.yaw) * this.strafeDir;
       let adv = 0;
-      if (dist > 24) adv = 1;
+      this.unstickT = (this.unstickT || 0) - dt;
+      if (dist > 24 || (this.unstickT > 0 && dist > 9)) adv = 1;
+      else if (dist > 15) adv = 0.45;
       else if (dist < 9) adv = -0.8;
       const spd = this.speed;
       this.vel.x = (sx * 0.75 + (dx / dist) * adv) * spd;
@@ -623,6 +625,9 @@ export class Bot {
           moving = d > 0.8;
           if (d < 1.2) this.flankPt = null;
         }
+      } else if (dist > 4) { // everyone else pushes up to where they last saw the threat, no standing around
+        const d = this._goto(V3(lt.x, lt.y, lt.z), dt, 1.0);
+        moving = d > 1.5;
       }
       if (!moving) { this.vel.x = 0; this.vel.z = 0; }
     } else if (this.pushPath && this.pushIdx < this.pushPath.length) {
@@ -633,7 +638,8 @@ export class Bot {
       if (this.pushIdx >= this.pushPath.length) this.pushPath = null;
     } else if (this.patrolPts.length > 1) {
       const pt = this.patrolPts[this.patrolIdx];
-      const d = this._goto(pt, dt, 0.55);
+      const noRoute = this.ctx.world.facility.on && this.nav && this.nav.length <= 1 && Math.hypot(pt.x - this.pos.x, pt.z - this.pos.z) > 3;
+      const d = noRoute ? this._moveToward(pt, dt, 0.55) : this._goto(pt, dt, 0.55);
       moving = d > 0.8;
       if (d < 1.0) {
         this.patrolIdx = (this.patrolIdx + 1) % this.patrolPts.length;
@@ -643,10 +649,29 @@ export class Bot {
       this.huntT = (this.huntT || 0) - dt;
       if (this.huntT <= 0 || !this.huntPt) { this.huntT = 4 + Math.random() * 3; this.huntPt = this._huntPoint(); }
       if (this.huntPt) {
-        const d = this._goto(this.huntPt, dt, 0.85);
+        // no route found (nav grid gave up): walk straight instead of hanging in place
+        const noRoute = this.ctx.world.facility.on && this.nav && this.nav.length <= 1;
+        const d = noRoute ? this._moveToward(this.huntPt, dt, 0.85) : this._goto(this.huntPt, dt, 0.85);
         moving = d > 1.2;
         if (d < 2) this.huntT = 0;
       }
+    }
+
+    // watchdog: a soldier who has barely moved for 3 s while not in a gunfight gets a fresh route
+    this._wdT = (this._wdT || 0) + dt;
+    if (this._wdT >= 3) {
+      const wp = this._wdP;
+      if (wp && this.target && this.mode !== 'cover' && Math.hypot(this.pos.x - wp.x, this.pos.z - wp.z) < 0.6) {
+        this.strafeDir = -(this.strafeDir || 1); this.strafeT = 2.5; this.unstickT = 1.6; // pinned on a wall mid-fight: back out the other way
+      }
+      if (wp && !this.target && this.mode !== 'cover' && Math.hypot(this.pos.x - wp.x, this.pos.z - wp.z) < 0.6) {
+        this.nav = null; this.navT = 0; this.huntPt = null; this.huntT = 0; this.flankPt = null;
+        this.pushIdx = this.pushPath ? Math.min(this.pushIdx + 1, this.pushPath.length) : 0;
+        this.strafeT = 0;
+        if (this.patrolPts.length > 1) this.patrolIdx = (this.patrolIdx + 1) % this.patrolPts.length;
+        const a = Math.random() * 6.28; this.vel.x += Math.cos(a) * 2; this.vel.z += Math.sin(a) * 2;
+      }
+      this._wdP = { x: this.pos.x, z: this.pos.z }; this._wdT = 0;
     }
 
     // separation from other bots
@@ -802,6 +827,7 @@ export class Bot {
     const foes = game.bots.filter((b) => b.alive && b.team !== this.team);
     if (this.team === 'enemy' && pl.alive && (!foes.length || Math.random() < 0.5)) return V3(pl.pos.x, pl.pos.y, pl.pos.z);
     if (foes.length) { const f = foes[Math.floor(Math.random() * foes.length)]; return V3(f.pos.x, f.pos.y, f.pos.z); }
+    if (pl.alive && this.team !== 'ally') return V3(pl.pos.x, pl.pos.y, pl.pos.z);
     return null;
   }
 

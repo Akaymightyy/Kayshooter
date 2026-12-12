@@ -497,6 +497,9 @@ export class Player {
       const prevVy = this.vel.y;
       this.grounded = false;
 
+      if (this.climbing) { // on a ladder: the climb code owns position, no gravity or sliding
+        this.vel.set(0, 0, 0); this.grounded = true;
+      } else {
       this.pos.x += this.vel.x * dt;
       this._resolveAxis('x');
       this.pos.z += this.vel.z * dt;
@@ -504,6 +507,7 @@ export class Player {
       this.vel.y -= CONFIG.GRAVITY * dt;
       this.pos.y += this.vel.y * dt;
       this._resolveAxis('y');
+      }
 
       if (!this.grounded) {
         // snap check (walking down small steps)

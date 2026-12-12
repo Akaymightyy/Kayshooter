@@ -84,7 +84,7 @@ export class Game {
 
   /** Make a bot wait behind a door (facility room door, or the hangar door outdoors). */
   _ambush(b, opts) {
-    b.dormant = { t: Math.random() * 3, wait: 24 + Math.random() * 8, yaw: 0, r: 9, ...opts };
+    b.dormant = { t: Math.random() * 3, wait: 12 + Math.random() * 6, yaw: 0, r: 9, ...opts };
   }
 
   _applyMap(mode) {
@@ -966,6 +966,17 @@ export class Game {
       const acts = [this.ctx.player.pos];
       for (const b of this.bots) if (b.alive) acts.push(b.pos);
       fac.update(dt, acts);
+    }
+
+    // zombie zone ambience: far-off moans and shrieks from all around while the night is on
+    if (this.mode === 'zom' && this.state === 'live') {
+      this._ambZ = (this._ambZ ?? 3) - dt;
+      if (this._ambZ <= 0) {
+        this._ambZ = 3.5 + Math.random() * 5;
+        const kinds = ['walker', 'husk', 'runner', 'lurcher', 'heavy', 'walker'];
+        this.ctx.audio.zombieVoice(kinds[Math.floor(Math.random() * kinds.length)], Math.random() < 0.25 ? 'notice' : 'idle',
+          (Math.random() - 0.5) * 1.6, 0.22 + Math.random() * 0.18, 0.85 + Math.random() * 0.4);
+      }
     }
 
     // pending chain explosions
