@@ -17,8 +17,8 @@ export const ZOMBIE_TYPES = {
   husk:    { file: 'zombie_arm',     label: 'HUSK',    hp: 80,  speed: 2.6, dmg: 11, h: 1.8,  gait: 1.7,  walk: 'Walk', run: 'Walk', attacks: ['Punch', 'Run_Attack'],   tint: 0x8a8f96, tintK: 0.6,  pitch: 1.1 },
   runner:  { file: 'zombie_ribcage', label: 'RUNNER',  hp: 65,  speed: 4.7, dmg: 9,  h: 1.75, gait: 3.3,  walk: 'Walk', run: 'Run',  attacks: ['Punch'],                 tint: 0x9aa25f, tintK: 0.5,  pitch: 1.3 },
   lurcher: { file: 'zombie_basic',   label: 'LURCHER', hp: 90,  speed: 3.2, dmg: 12, h: 1.8,  gait: 1.95, walk: 'Walk', run: 'Walk', attacks: ['Punch', 'Idle_Attack'],  tint: 0x9f8f35, tintK: 0.62, pitch: 1.05 },
-  heavy:   { file: 'zombie_chubby',  label: 'HEAVY',   hp: 190, speed: 2.4, dmg: 18, h: 2.0,  gait: 1.5,  walk: 'Walk', run: 'Walk', attacks: ['Punch', 'Idle_Attack'],  tint: 0x8f3a35, tintK: 0.55, pitch: 0.75 },
-  brute:   { file: 'zombie_chubby',  label: 'BRUTE',   hp: 360, speed: 1.9, dmg: 26, h: 2.15, gait: 1.45, walk: 'Walk', run: 'Walk', attacks: ['Punch', 'Idle_Attack'],  tint: 0x6f1a1a, tintK: 0.72, pitch: 0.6 },
+  heavy:   { file: 'zombie_chubby',  label: 'HEAVY',   hp: 230, speed: 3.3, dmg: 24, h: 2.0, fat: 1.5, smart: 1, charge: 2.6,  gait: 1.5,  walk: 'Walk', run: 'Walk', attacks: ['Punch', 'Idle_Attack'],  tint: 0x8f3a35, tintK: 0.55, pitch: 0.75 },
+  brute:   { file: 'zombie_chubby',  label: 'BRUTE',   hp: 460, speed: 3.0, dmg: 34, h: 2.15, fat: 1.85, smart: 2, charge: 3.0, gait: 1.45, walk: 'Walk', run: 'Walk', attacks: ['Punch', 'Idle_Attack'],  tint: 0x6f1a1a, tintK: 0.72, pitch: 0.6 },
 };
 
 export class Zombie {
@@ -80,10 +80,11 @@ export class Zombie {
 
   hitSpheres() {
     const s = this.sc, p = this.pos;
+    const f = 1 + ((this.cfg.fat || 1) - 1) * 0.55; // fat ones have a wider body to hit
     return [
-      { c: { x: p.x, y: p.y + 1.66 * s, z: p.z }, r: 0.25 * s, head: true },
-      { c: { x: p.x, y: p.y + 1.1 * s, z: p.z }, r: 0.5 * s, head: false },
-      { c: { x: p.x, y: p.y + 0.45 * s, z: p.z }, r: 0.42 * s, head: false },
+      { c: { x: p.x, y: p.y + 1.66 * s, z: p.z }, r: 0.25 * s * (1 + (f - 1) * 0.4), head: true },
+      { c: { x: p.x, y: p.y + 1.1 * s, z: p.z }, r: 0.5 * s * f, head: false },
+      { c: { x: p.x, y: p.y + 0.45 * s, z: p.z }, r: 0.42 * s * f, head: false },
     ];
   }
 
@@ -118,9 +119,10 @@ export class Zombie {
     if (this.hp > 0 && dmg > 12) {
       // hurt feedback: red flash + stagger (HitReact clip when the model has one) + slight shove
       this.flashT = 0.14;
-      this.hurtT = 0.35;
-      this.hitReactT = 0.45;
-      if (kickDir) { this.vel.x += kickDir.x * 1.6; this.vel.z += kickDir.z * 1.6; }
+      const k = this.cfg.smart ? 0.25 : 1; // the big ones shrug off bullets
+      this.hurtT = 0.35 * k;
+      this.hitReactT = 0.45 * k;
+      if (kickDir) { this.vel.x += kickDir.x * 1.6 * k; this.vel.z += kickDir.z * 1.6 * k; }
     }
     if (this.hp <= 0) this.die(fromPlayer, kickDir, killer);
   }
@@ -255,10 +257,29 @@ export class Zombie {
     const tgt = this.target && this.target.obj;
     const sc = this.sc;
     if (tgt && tgt.alive !== false && !emerging) {
-      const dx = tgt.pos.x - this.pos.x, dz = tgt.pos.z - this.pos.z;
+      let dx = tgt.pos.x - this.pos.x, dz = tgt.pos.z - this.pos.z;
       const d = Math.hypot(dx, dz) || 0.001;
       const dy = tgt.pos.y - this.pos.y;
-      let diff = Math.atan2(dx, dz) - this.yaw;
+      let cdx = dx, cdz = dz; // chase direction: smart ones cut the player off instead of tailing them
+      if (this.cfg.smart && tgt.vel && d > 3) {
+        const lead = Math.min(1.1, d / Math.max(2, this.speed)) * (this.cfg.smart > 1 ? 1 : 0.7);
+        cdx += tgt.vel.x * lead; cdz += tgt.vel.z * lead;
+      }
+      // charge: a windup roar, then a short burst of speed
+      let spdMul = 1;
+      if (this.cfg.charge) {
+        this.chargeCd = (this.chargeCd ?? 2 + Math.random() * 2) - dt;
+        if (this.charging > 0) { this.charging -= dt; spdMul = this.cfg.charge; if (d < 1.6 * sc) this.charging = 0; }
+        else if (this.windup > 0) {
+          this.windup -= dt; spdMul = 0.1;
+          if (this.windup <= 0) { this.charging = 0.9; const sp = game.spatial(this.pos); this.ctx.audio.zombieAttack(sp.pan, sp.vol); }
+        } else if (this.chargeCd <= 0 && d > 4.5 && d < 12 && this.atkPhase < 0 && !emerging
+          && (!this.ctx.world.facility.on || this.ctx.world.facility.clearLine(this.pos.x, this.pos.z, tgt.pos.x, tgt.pos.z))) {
+          this.windup = 0.45; this.chargeCd = 5 + Math.random() * 3;
+          const sp = game.spatial(this.pos); this.ctx.audio.zombieAttack(sp.pan * 0.5, Math.min(1, sp.vol * 1.3));
+        }
+      }
+      let diff = Math.atan2(cdx, cdz) - this.yaw;
       diff = Math.atan2(Math.sin(diff), Math.cos(diff));
       this.yaw += THREE.MathUtils.clamp(diff, -7 * dt, 7 * dt);
       const reach = 1.35 * sc + 0.2;
@@ -279,7 +300,8 @@ export class Zombie {
         const sp = game.spatial(this.pos);
         this.ctx.audio.zombieAttack(sp.pan, sp.vol);
       } else if (d > reach * 0.75 && this.hurtT <= 0) {
-        let nx = dx / d, nz = dz / d;
+        const cl = Math.hypot(cdx, cdz) || 1;
+        let nx = cdx / cl, nz = cdz / cl;
         const fac = this.ctx.world.facility;
         if (!fac.on && this.pos.z < -26 && this.pos.x > -40 && this.pos.x < -10 && tgt.pos.z > -25) {
           // inside the hangar: head for the door mouth first
@@ -288,7 +310,7 @@ export class Zombie {
         } else if (fac.on && d > 2.5 && !fac.clearLine(this.pos.x, this.pos.z, tgt.pos.x, tgt.pos.z)) {
           // indoors: no straight line to the target, follow the corridors/doors instead
           this.navT = (this.navT || 0) - dt;
-          if (!this.nav || this.navT <= 0) { this.nav = fac.path(this.pos.x, this.pos.z, tgt.pos.x, tgt.pos.z); this.navT = 0.7; this.navI = 0; }
+          if (!this.nav || this.navT <= 0) { this.nav = fac.path(this.pos.x, this.pos.z, tgt.pos.x, tgt.pos.z); this.navT = this.cfg.smart ? 0.3 : 0.7; this.navI = 0; }
           let w = this.nav[Math.min(this.navI, this.nav.length - 1)];
           if (Math.hypot(w.x - this.pos.x, w.z - this.pos.z) < 0.9 && this.navI < this.nav.length - 1) { this.navI++; w = this.nav[this.navI]; }
           const wx = w.x - this.pos.x, wz = w.z - this.pos.z, wl = Math.hypot(wx, wz) || 1;
@@ -300,7 +322,7 @@ export class Zombie {
           const a = 1.15 * this.detourDir, cs = Math.cos(a), sn = Math.sin(a);
           const rx = nx * cs - nz * sn; nz = nx * sn + nz * cs; nx = rx;
         }
-        const ok = this._move(nx * this.speed * dt, nz * this.speed * dt, dt);
+        const ok = this._move(nx * this.speed * spdMul * dt, nz * this.speed * spdMul * dt, dt);
         if (!ok) {
           this.stuckT += dt;
           if (this.stuckT > 0.6) { this.stuckT = 0; this.detourT = 0.9; this.detourDir = Math.random() < 0.5 ? 1 : -1; }
@@ -357,7 +379,7 @@ export class Zombie {
     const act = this.char && this.char.actions[this.anim];
     if (act && this.anim === this.cfg.walk || (act && this.anim === this.cfg.run)) {
       const gait = this.cfg.gait * (this.cfg.run === this.anim ? 1.3 : 1);
-      act.timeScale = THREE.MathUtils.clamp(this.speed / gait, 0.6, 2.2);
+      act.timeScale = THREE.MathUtils.clamp(this.speed * (this.charging > 0 ? 1.5 : 1) / gait, 0.6, 2.4);
     }
     const rise = emerging ? (1 - this.spawnT / 0.7) * 1.7 * sc : 0;
     this.group.position.set(this.pos.x, this.pos.y - rise, this.pos.z);
