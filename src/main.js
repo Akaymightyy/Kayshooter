@@ -204,7 +204,7 @@ window.addEventListener('keyup', (e) => {
 window.addEventListener('mousedown', (e) => {
   if (demoMode) return;
   if (document.pointerLockElement !== renderer.domElement) return;
-  if (e.button === 0) player.mouseDown = true;
+  if (e.button === 0) { player.mouseDown = true; player.tap = 0.12; }
   if (e.button === 2) player.ads = true;
 });
 window.addEventListener('mouseup', (e) => {

@@ -680,6 +680,33 @@ export class Game {
   }
 
   // ---- lock-on assist: picks the enemy nearest your crosshair (with line of sight) and pulls the aim onto it ----
+  /** Phones: slow the look speed while the crosshair is on an enemy, and remember a target that is almost on the crosshair. */
+  _updateAssist(dt) {
+    const pl = this.ctx.player;
+    if (!this._coarse) this._coarse = { v: matchMedia('(pointer: coarse)').matches };
+    if (!this._coarse.v || !pl.alive || this.state !== 'live') { pl.aimSlow = 1; pl.assistAim = null; return; }
+    this._assistT = (this._assistT || 0) - dt;
+    if (this._assistT <= 0) {
+      this._assistT = 0.07;
+      const eye = pl.eyePos(), fwd = pl.forward;
+      const ray = this._assistRay || (this._assistRay = new THREE.Raycaster());
+      let near = null, nearAng = 0.07, slow = false;
+      for (const b of this.bots) {
+        if (!b.alive || b.team !== 'enemy' || (b.spawnT !== undefined && b.spawnT < 0.7)) continue;
+        const c = b.chestPos, d = V3(c.x - eye.x, c.y - eye.y, c.z - eye.z), dist = d.length();
+        if (dist > 70 || dist < 0.8) continue;
+        const ang = fwd.angleTo(d), reach = Math.atan2(0.55, dist) + 0.012; // body width seen from here
+        if (ang > reach * 1.8) continue;
+        ray.set(eye, d.clone().normalize()); ray.far = dist - 0.3;
+        if (ray.intersectObjects(this.ctx.world.losMeshes, false).length) continue;
+        if (ang < reach * 1.8) slow = true;
+        if (ang < Math.min(nearAng, reach * 0.9)) { nearAng = ang; near = b; }
+      }
+      pl.aimSlow = slow ? 0.6 : 1;
+      pl.assistAim = near;
+    }
+  }
+
   _updateLock(dt) {
     const pl = this.ctx.player;
     let box = this._lockBox || (this._lockBox = document.getElementById('lockBox'));
@@ -896,6 +923,7 @@ export class Game {
     if (this.state === 'menu') { this.ctx.fx.update(dt); return; }
     this.ctx.player.update(dt, this.time);
     this._updateLock(dt);
+    this._updateAssist(dt);
     for (const b of this.bots) b.update(dt);
     this._updateBotGrenades(dt);
     this.ctx.fx.boltSystem.update(dt, this.ctx.fx);
