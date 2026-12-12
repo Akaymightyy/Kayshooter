@@ -186,6 +186,10 @@ export class Hud {
       e.en.textContent = game.zombiesLeft();
       e.obj.textContent = `${game.zomMsg} · ${game.zombiesLeft()} LEFT`;
     }
+    if (game.mode === 'stealth' && game.stealth) {
+      e.enWrap.innerHTML = 'GUARDS <b>' + game.stealth.guardsLeft() + '</b>'; this._guardLbl = true;
+      e.obj.textContent = game.stealth.objText;
+    } else if (this._guardLbl) { this._guardLbl = false; e.enWrap.innerHTML = 'HOSTILES <b id="hEn">0</b>'; e.en = e.enWrap.querySelector('#hEn'); }
     if (game.mode === 'ffa') {
       const top = Math.max(0, ...game.bots.filter((b) => b.alive).map((b) => b.kills || 0));
       e.obj.textContent = `FIRST TO 15 · YOU ${this.kills} · RIVAL ${top}`;

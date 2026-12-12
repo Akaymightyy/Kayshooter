@@ -10,10 +10,15 @@ const LINES = {
   lowHp: ['Oga, you dey bleed o!', 'Abeg, run! Hide!'],
   breach: ['Dem dey break door o!', 'Door don open! Dem dey come!'],
   ambush: ['Dem dey hide for the stall o!', 'Chai! E jump out!', 'Wetin be that?! Dem dey here!'],
+  spotted: ['Dem don see you! Run!', 'Chai! Dem don see you!', 'Alarm! Alarm! Dem don smell you!'],
+  planted: ['Charge don set. Next one!', 'One down, oga. Go next.'],
+  allPlanted: ['All three don set. Run go the gate!', 'Correct! Now commot for north gate!'],
+  marked: ['I see dem. Dem don mark.'],
+  stealthStart: ['Slow, slow. No make dem see you.', 'Quiet, oga. Plant the charges.'],
   win: ['You survive! Na wah!', 'Correct oga! Dem no fit finish you!'],
   lose: ['Dem don finish you. Try again.', 'E don do. Reload your life.'],
 };
-const COOLDOWN = { lowHp: 14, breach: 20, streak: 10, brute: 6, clear: 6, ambush: 9 }; // seconds, per line type
+const COOLDOWN = { lowHp: 14, breach: 20, streak: 10, brute: 6, clear: 6, ambush: 9, spotted: 12, planted: 4, marked: 6 }; // seconds, per line type
 
 let voice = null, lastAny = 0, subEl = null, hideT = 0;
 const last = {};

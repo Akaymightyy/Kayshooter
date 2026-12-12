@@ -10,20 +10,20 @@ import { glowSprite } from './textures.js';
 export const OX = 5200;
 const T = 4;
 
-function rng(seed) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
-function canvas(w = 256, h = 256) { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; }
-function tex(c, rx = 1, ry = 1) {
+export function rng(seed) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
+export function canvas(w = 256, h = 256) { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; }
+export function tex(c, rx = 1, ry = 1) {
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   t.repeat.set(rx, ry);
   return t;
 }
-function speck(g, w, h, n, a, r, light = false) {
+export function speck(g, w, h, n, a, r, light = false) {
   for (let i = 0; i < n; i++) { g.fillStyle = light ? `rgba(255,255,255,${r() * a})` : `rgba(0,0,0,${r() * a})`; g.fillRect(r() * w, r() * h, 1 + r() * 3, 1 + r() * 3); }
 }
 
 // ---------- textures ----------
-function texAsphalt() {
+export function texAsphalt() {
   const [c, g] = canvas(), r = rng(5);
   g.fillStyle = '#2d2d30'; g.fillRect(0, 0, 256, 256);
   speck(g, 256, 256, 900, 0.5, r); speck(g, 256, 256, 300, 0.12, r, true);
@@ -33,14 +33,14 @@ function texAsphalt() {
   for (let i = 0; i < 2; i++) { const x = r() * 256, y = r() * 256, rr = 8 + r() * 14; const gr = g.createRadialGradient(x, y, 0, x, y, rr); gr.addColorStop(0, 'rgba(95,8,8,.8)'); gr.addColorStop(1, 'rgba(95,8,8,0)'); g.fillStyle = gr; g.fillRect(x - rr, y - rr, rr * 2, rr * 2); }
   return tex(c);
 }
-function texDirt() {
+export function texDirt() {
   const [c, g] = canvas(), r = rng(9);
   g.fillStyle = '#4a3624'; g.fillRect(0, 0, 256, 256);
   speck(g, 256, 256, 1200, 0.4, r); speck(g, 256, 256, 400, 0.1, r, true);
   for (let i = 0; i < 6; i++) { const x = r() * 256, y = r() * 256, rr = 16 + r() * 30; const gr = g.createRadialGradient(x, y, 0, x, y, rr); gr.addColorStop(0, 'rgba(30,22,14,.6)'); gr.addColorStop(1, 'rgba(30,22,14,0)'); g.fillStyle = gr; g.fillRect(x - rr, y - rr, rr * 2, rr * 2); }
   return tex(c);
 }
-function texFence() {
+export function texFence() {
   const [c, g] = canvas(), r = rng(13);
   g.fillStyle = '#8a8a80'; g.fillRect(0, 0, 256, 256);
   speck(g, 256, 256, 500, 0.35, r);
@@ -49,20 +49,20 @@ function texFence() {
   for (let i = 0; i < 3; i++) { const x = r() * 256, y = 80 + r() * 150; g.fillStyle = 'rgba(90,6,8,.6)'; g.beginPath(); g.arc(x, y, 4 + r() * 8, 0, 6.3); g.fill(); g.fillRect(x - 1, y, 2.5, 20 + r() * 40); }
   return tex(c);
 }
-function texZinc() {
+export function texZinc() {
   const [c, g] = canvas(), r = rng(17);
   g.fillStyle = '#6c5a4a'; g.fillRect(0, 0, 256, 256);
   for (let x = 0; x < 256; x += 16) { g.fillStyle = 'rgba(255,230,200,.18)'; g.fillRect(x, 0, 4, 256); g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(x + 8, 0, 5, 256); }
   for (let i = 0; i < 40; i++) { const x = r() * 256, y = r() * 256, rr = 8 + r() * 24; const gr = g.createRadialGradient(x, y, 0, x, y, rr); gr.addColorStop(0, 'rgba(130,60,20,.6)'); gr.addColorStop(1, 'rgba(130,60,20,0)'); g.fillStyle = gr; g.fillRect(x - rr, y - rr, rr * 2, rr * 2); }
   return tex(c);
 }
-function texPlank() {
+export function texPlank() {
   const [c, g] = canvas(), r = rng(19);
   for (let y = 0; y < 256; y += 32) { g.fillStyle = `rgb(${88 + r() * 30 | 0},${60 + r() * 20 | 0},${36 + r() * 14 | 0})`; g.fillRect(0, y, 256, 31); g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(0, y + 31, 256, 1.5); }
   speck(g, 256, 256, 500, 0.3, r);
   return tex(c);
 }
-function texBus() { // yellow commercial bus with a black stripe, rust and grime
+export function texBus() { // yellow commercial bus with a black stripe, rust and grime
   const [c, g] = canvas(), r = rng(23);
   g.fillStyle = '#d8a417'; g.fillRect(0, 0, 256, 256);
   g.fillStyle = '#17120c'; g.fillRect(0, 118, 256, 22);
@@ -72,7 +72,7 @@ function texBus() { // yellow commercial bus with a black stripe, rust and grime
   for (let i = 0; i < 4; i++) { const x = r() * 256, y = 40 + r() * 190; g.fillStyle = 'rgba(100,8,10,.7)'; g.beginPath(); g.arc(x, y, 4 + r() * 9, 0, 6.3); g.fill(); g.fillRect(x - 1, y, 2.5, 20 + r() * 50); }
   return tex(c);
 }
-function texCrate() {
+export function texCrate() {
   const [c, g] = canvas(128, 128), r = rng(29);
   g.fillStyle = '#7a5a34'; g.fillRect(0, 0, 128, 128);
   g.strokeStyle = '#3a2814'; g.lineWidth = 6; g.strokeRect(3, 3, 122, 122);
@@ -82,7 +82,7 @@ function texCrate() {
 }
 
 // pidgin / market signboards in one atlas (4 columns x 8 rows) so every sign shares a single material
-const SIGNS = [
+export const SIGNS = [
   ['BUKA', '#b8321c', '#fff2cf'], ['BOLE & FISH', '#1f6a3a', '#fff5d6'], ['PEPPERSOUP', '#7a1a1a', '#ffe9b8'], ['POS · CASH OUT', '#1a4f9c', '#ffffff'],
   ['PURE WATER', '#1c78b8', '#ffffff'], ['PHONE REPAIR', '#222831', '#7fe0ff'], ['FRESH FISH', '#216a78', '#eaffff'], ['ABULA & AMALA', '#8a5a12', '#fff3c8'],
   ['GENERATOR REPAIR', '#c46a10', '#1a1208'], ['PROVISIONS', '#2f7a2a', '#f6ffe0'], ['TAILOR', '#6a2a7a', '#fff0ff'], ['BARBER', '#101820', '#ff6a5a'],
@@ -90,9 +90,9 @@ const SIGNS = [
   ['MILE 3 MARKET', '#143a22', '#ffe27a'], ['MOTOR PARK · ALL ROUTES', '#a8281c', '#ffffff'], ['FUEL STATION', '#1a6a3a', '#ffffff'], ['PORT HARCOURT · GARDEN CITY', '#0f3a1f', '#ffd75a'],
   ['BEWARE · ZOMBIE DEY', '#7a0000', '#ffffff'], ['OGA PAY HERE', '#333', '#ffffff'], ['SPARE PARTS', '#2a2a2a', '#ff9a30'], ['NO PARKING', '#a8281c', '#ffffff'],
   ['KEKE NAPEP', '#d8a417', '#111111'], ['MAMA PUT', '#8a2a5a', '#ffe9f4'], ['CHOP LIFE', '#2a4a8a', '#ffe9a0'], ['PH BOYS', '#222', '#9aff7a'],
-  ['EVERYTHING FINISH', '#4a1a1a', '#ffb0a0'], ['GOD NO DEY SLEEP', '#1a1a3a', '#e0e0ff'], ['CHURCH THIS WAY', '#f2efe6', '#2a2a8a'], ['WE DEY HERE', '#552', '#ffe'],
+  ['EVERYTHING FINISH', '#4a1a1a', '#ffb0a0'], ['GOD NO DEY SLEEP', '#1a1a3a', '#e0e0ff'], ['CHURCH THIS WAY', '#f2efe6', '#2a2a8a'], ['TOWN EXIT', '#14371f', '#ffe27a'],
 ];
-function texSigns() {
+export function texSigns() {
   const [c, g] = canvas(1024, 1024);
   const cw = 256, ch = 128;
   SIGNS.forEach(([txt, bg, fg], i) => {
@@ -115,7 +115,7 @@ function texSigns() {
 }
 
 const _m = new THREE.Matrix4();
-function boxGeo(w, h, d, tile) {
+export function boxGeo(w, h, d, tile) {
   const g = new THREE.BoxGeometry(w, h, d);
   if (tile) {
     const uv = g.attributes.uv;
