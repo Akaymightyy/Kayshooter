@@ -68,7 +68,7 @@ export function initTouch(player, game, dom) {
   const live = () => dom.menuOverlay.classList.contains('hidden') && dom.endOverlay.classList.contains('hidden') && !document.querySelector('.ks-modal.open');
   const buzz = (ms) => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) { /* ignore */ } };
   const press = (k, down) => {
-    if (k === 'fire') { player.mouseDown = down; if (down) buzz(8); }
+    if (k === 'fire') { player.mouseDown = down; if (down) { player.tap = 0.16; buzz(8); } }
     else if (k === 'jump') { player.onKey('Space', down); if (down) buzz(6); }
     else if (k === 'lock' && down) { player.lockOn = !player.lockOn; buzz(18); }
     else if (k === 'side' && down) { side = side === 'right' ? 'left' : 'right'; try { localStorage.setItem('ks_stick_side', side); } catch (e) { /* ignore */ } applyCss(); }
@@ -122,7 +122,9 @@ export function initTouch(player, game, dom) {
         }
         player.touchMove = { x: ax, y: -ay };
       } else {
-        player.look((t.clientX - r.lx) * 1.6, (t.clientY - r.ly) * 1.6);
+        const ddx = t.clientX - r.lx, ddy = t.clientY - r.ly;
+        const boost = 1.6 * (1 + Math.min(Math.hypot(ddx, ddy), 36) / 36 * 0.75); // fast flicks turn further: quick 180s and snaps
+        player.look(ddx * boost, ddy * boost);
         r.lx = t.clientX; r.ly = t.clientY;
       }
     }

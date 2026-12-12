@@ -1,15 +1,15 @@
 // Weapon stats. Models: Quaternius + Kenney (CC0), see CREDITS.md.
 export const WEAPONS = [
   { id: 'rifle', name: 'ASSAULT RIFLE', file: 'q-guns50-assaultrifle-1', char: 'AK', len: 0.78,
-    mag: 30, interval: 0.11, dmg: 34, head: 75, pellets: 1, spread: 0.007, reload: 1.4, zoom: 62, kick: 0.8, speed: 170 },
+    mag: 30, interval: 0.11, dmg: 34, head: 75, pellets: 1, spread: 0.007, reload: 1.15, zoom: 62, kick: 0.8, speed: 170 },
   { id: 'smg', name: 'SMG', file: 'q-guns50-submachinegun-1', char: 'SMG', len: 0.6,
-    mag: 40, interval: 0.07, dmg: 22, head: 45, pellets: 1, spread: 0.018, reload: 1.2, zoom: 70, kick: 0.5, speed: 160 },
+    mag: 40, interval: 0.07, dmg: 22, head: 45, pellets: 1, spread: 0.018, reload: 1.0, zoom: 70, kick: 0.5, speed: 160 },
   { id: 'shotgun', name: 'SHOTGUN', file: 'q-guns50-shotgun-1', char: 'Shotgun', len: 0.82,
-    mag: 8, interval: 0.75, dmg: 19, head: 30, pellets: 8, spread: 0.065, reload: 1.8, zoom: 74, kick: 1.5, speed: 140 },
+    mag: 8, interval: 0.75, dmg: 19, head: 30, pellets: 8, spread: 0.065, reload: 1.5, zoom: 74, kick: 1.5, speed: 140 },
   { id: 'sniper', name: 'SNIPER', file: 'q-guns50-sniperrifle-1', char: 'Sniper', len: 1.0,
-    mag: 5, interval: 1.1, dmg: 120, head: 220, pellets: 1, spread: 0.002, reload: 2.2, zoom: 28, kick: 1.6, speed: 320, scope: true },
+    mag: 5, interval: 1.1, dmg: 120, head: 220, pellets: 1, spread: 0.002, reload: 1.85, zoom: 28, kick: 1.6, speed: 320, scope: true },
   { id: 'pistol', name: 'PISTOL', file: 'q-guns50-pistol-1', char: 'Pistol', len: 0.36,
-    mag: 14, interval: 0.22, dmg: 40, head: 90, pellets: 1, spread: 0.008, reload: 1.0, zoom: 72, kick: 0.7, speed: 170 },
+    mag: 14, interval: 0.22, dmg: 40, head: 90, pellets: 1, spread: 0.008, reload: 0.82, zoom: 72, kick: 0.7, speed: 170 },
   { id: 'rocket', name: 'ROCKET LAUNCHER', file: 'k-weapon-rocketlauncher', char: 'RocketLauncher', len: 0.9,
     mag: 3, interval: 1.0, dmg: 100, head: 100, pellets: 1, spread: 0, reload: 2.4, zoom: 68, kick: 1.6, speed: 55, rocket: true },
 ];

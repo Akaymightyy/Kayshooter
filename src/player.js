@@ -168,8 +168,8 @@ export class Player {
     this.ammo = this.mags[i];
     this.reloadT = -1; this.inspectT = -1; this._reloadSteam = false;
     this.ads = false;
-    this.switchT = 0.35;
-    this.fireCooldown = 0.35;
+    this.switchT = 0.2;
+    this.fireCooldown = 0.2;
     this._poseWeapon();
     this.ctx.audio.boltRack();
   }
@@ -198,7 +198,7 @@ export class Player {
 
   look(dx, dy) {
     if (!this.alive) return;
-    const sens = 0.0021 * (this.sens || 1) * (this.fov / CONFIG.FOV);
+    const sens = 0.0021 * (this.sens || 1) * (this.fov / CONFIG.FOV) * (this.aimSlow || 1);
     this.yaw -= dx * sens;
     this.pitch -= dy * sens;
     this.pitch = Math.max(-1.5, Math.min(1.5, this.pitch));
@@ -313,11 +313,17 @@ export class Player {
     this.ammo--;
     if (this.ammo <= 0) this._autoRel = 0.35; // empty: reload by itself (phones have no reload button)
     this.fireCooldown = w.interval;
+    this.tap = 0;
     const muzzleWorld = this.vmToWorld(this.muzzleAnchor);
     const spread = w.spread * (this.ads ? 0.35 : 1);
     for (let n = 0; n < w.pellets; n++) {
       // fly from the eye so shots land on the crosshair
       const dir = this.forward;
+      if (this.assistAim && this.assistAim.alive) { // touch aim assist: pull the shot toward a target that is nearly on the crosshair
+        const a = this.assistAim, e = this.eyePos(), c = a.chestPos, h = a.eyePos;
+        const to = V3(c.x + (h.x - c.x) * 0.35 - e.x, c.y + (h.y - c.y) * 0.35 - e.y, c.z + (h.z - c.z) * 0.35 - e.z).normalize();
+        dir.lerp(to, 0.65);
+      }
       dir.x += (Math.random() - 0.5) * spread;
       dir.y += (Math.random() - 0.5) * spread;
       dir.z += (Math.random() - 0.5) * spread;
@@ -526,7 +532,8 @@ export class Player {
 
       // ---- firing ----
       this.fireCooldown -= dt;
-      if (this.mouseDown) this.fire();
+      this.tap = Math.max(0, (this.tap || 0) - dt);
+      if (this.mouseDown || this.tap > 0) this.fire();
 
       // ---- reload / inspect timelines ----
       if (this.reloadT >= 0) {
@@ -588,13 +595,13 @@ export class Player {
     const bobX = Math.sin(this.walkCycle) * 0.007 * speedK;
 
     // recoil spring
-    this.recoil += -this.recoil * Math.min(1, dt * 11);
-    this.recoilPitch += -this.recoilPitch * Math.min(1, dt * 9);
+    this.recoil += -this.recoil * Math.min(1, dt * 16);
+    this.recoilPitch += -this.recoilPitch * Math.min(1, dt * 13);
     this.landDip += -this.landDip * Math.min(1, dt * 7);
 
     // base + offsets
     this.switchT = Math.max(0, this.switchT - dt);
-    this.adsK += ((this.ads && this.alive ? 1 : 0) - this.adsK) * Math.min(1, dt * 14);
+    this.adsK += ((this.ads && this.alive ? 1 : 0) - this.adsK) * Math.min(1, dt * 24);
     const hip = 1 - this.adsK;
     const size = this.guns[this.wi].userData.size;
     const sightOn = !!(this.ctx.bodycam && this.ctx.bodycam.on) && !this.weapon.scope && !this.weapon.rocket;
