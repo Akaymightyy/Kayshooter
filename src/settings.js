@@ -1,9 +1,10 @@
+import { Naija } from './naija.js';
 // Settings modal (graphics, sound, sensitivity) + pause modal. Saved on the phone.
 const KEY = 'ks_settings_v1';
 const QUALITY = { low: 0.65, med: 0.9, high: 1.35, ultra: 2.0 };
 
 export function initSettings({ composer, bloom, audio, player, world, renderer, bodycam }) {
-  let s = { quality: matchMedia('(pointer: coarse)').matches ? 'med' : 'high', bloom: true, shadows: true, glass: true, bodycam: false, bcv: 3, bcexp: 100, volume: 85, sens: 100 };
+  let s = { quality: matchMedia('(pointer: coarse)').matches ? 'med' : 'high', bloom: true, shadows: true, glass: true, bodycam: false, naijaVoice: true, bcv: 3, bcexp: 100, volume: 85, sens: 100 };
   try { s = { ...s, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch (e) { /* ignore */ }
   // one-time reset: bodycam is opt-in (an earlier build switched it on for everyone)
   if (s.bcv !== 3) { s.bcv = 3; s.bodycam = false; }
@@ -30,6 +31,7 @@ export function initSettings({ composer, bloom, audio, player, world, renderer, 
     applyShadows();
     applyGlass();
     if (bodycam) { bodycam.set(!!s.bodycam); bodycam.setExposure(s.bcexp); }
+    Naija.voice = !!s.naijaVoice;
   };
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { /* ignore */ } apply(); };
 
@@ -44,6 +46,8 @@ export function initSettings({ composer, bloom, audio, player, world, renderer, 
         <div class="seg" id="sShadows"><button data-v="1">On</button><button data-v="0">Off</button></div></div>
       <div class="row"><label>Refraction glass</label>
         <div class="seg" id="sGlass"><button data-v="1">On</button><button data-v="0">Off</button></div></div>
+      <div class="row"><label>Naija voice lines</label>
+        <div class="seg" id="sNaija"><button data-v="1">On</button><button data-v="0">Off</button></div></div>
       <div class="row"><label>Bodycam night look</label>
         <div class="seg" id="sBodycam"><button data-v="1">On</button><button data-v="0">Off</button></div></div>
       <div class="row"><label>Bodycam brightness <b id="sBcV"></b></label><input type="range" id="sBc" min="60" max="180" /></div>
@@ -59,6 +63,7 @@ export function initSettings({ composer, bloom, audio, player, world, renderer, 
     m.querySelectorAll('#sQuality button').forEach((b) => b.classList.toggle('on', b.dataset.v === s.quality));
     m.querySelectorAll('#sShadows button').forEach((b) => b.classList.toggle('on', (b.dataset.v === '1') === !!s.shadows));
     m.querySelectorAll('#sGlass button').forEach((b) => b.classList.toggle('on', (b.dataset.v === '1') === !!s.glass));
+    m.querySelectorAll('#sNaija button').forEach((b) => b.classList.toggle('on', (b.dataset.v === '1') === !!s.naijaVoice));
     m.querySelectorAll('#sBodycam button').forEach((b) => b.classList.toggle('on', (b.dataset.v === '1') === !!s.bodycam));
     m.querySelectorAll('#sBloom button').forEach((b) => b.classList.toggle('on', (b.dataset.v === '1') === !!s.bloom));
     $('sBc').value = s.bcexp; $('sBcV').textContent = s.bcexp + '%';
@@ -73,6 +78,7 @@ export function initSettings({ composer, bloom, audio, player, world, renderer, 
     if (b.parentElement.id === 'sGlass') s.glass = b.dataset.v === '1';
     if (b.parentElement.id === 'sBloom') s.bloom = b.dataset.v === '1';
     if (b.parentElement.id === 'sBodycam') s.bodycam = b.dataset.v === '1';
+    if (b.parentElement.id === 'sNaija') s.naijaVoice = b.dataset.v === '1';
     save(); paint();
   });
   $('sVol').addEventListener('input', (e) => { s.volume = +e.target.value; save(); paint(); });

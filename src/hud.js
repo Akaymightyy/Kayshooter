@@ -1,5 +1,6 @@
 // In-game HUD: minimap, health, fuel, ammo, timer, kill feed, hit marker, mission tracker, pause.
 import { CONFIG } from './config.js';
+import { Naija } from './naija.js';
 import { MISSIONS } from './missions.js';
 import { addReward, renderProfile } from './lobby.js';
 import { WEAPONS } from './weapons.js';
@@ -165,8 +166,14 @@ export class Hud {
       else if (was && !b.alive) {
         this.seen.set(b, false);
         const bc = !!(this.ctx.bodycam && this.ctx.bodycam.on) && !b.isZombie;
-        if (b.team === 'enemy') { this.kills++; this.feed(b.isZombie ? `${b.cfg.label} DOWN` : bc ? this.killLine(b) : `HOSTILE ${b.name} ELIMINATED`, b.killedByPlayer ? 'kill me' : 'kill'); }
-        else this.feed(bc ? this.killLine(b) : `ALLY ${b.name} DOWN`, 'down');
+        if (b.team === 'enemy' && b.killedByPlayer) { // 4 kills inside 5 seconds = hype line
+          const t = performance.now();
+          this._streak = t - (this._lastK || 0) < 5000 ? (this._streak || 0) + 1 : 1;
+          this._lastK = t;
+          if (this._streak === 4) Naija.say('streak');
+        }
+        if (b.team === 'enemy') { this.kills++; this.feed(b.isZombie ? `${b.cfg.label} DON DIE` : bc ? this.killLine(b) : `HOSTILE ${b.name} DON DIE`, b.killedByPlayer ? 'kill me' : 'kill'); }
+        else this.feed(bc ? this.killLine(b) : `ALLY ${b.name} DON FALL`, 'down');
       }
     }
     const e = this.e;
@@ -191,6 +198,7 @@ export class Hud {
     }
 
     const hp = Math.max(0, player.hp) / CONFIG.PLAYER_HP;
+    if (hp > 0 && hp < 0.3) Naija.say('lowHp');
     e.hp.style.width = (hp * 100) + '%';
     e.hp.style.background = hp < 0.3 ? 'var(--red)' : 'var(--olive-hi)';
     e.hpT.textContent = Math.ceil(Math.max(0, player.hp));

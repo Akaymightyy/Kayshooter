@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CONFIG, COLORS } from './config.js';
 import { Bot } from './bots.js';
 import { Zombie } from './zombies.js';
+import { Naija } from './naija.js';
 import { WEAPONS } from './weapons.js';
 import { segBox, segSphere } from './effects.js';
 
@@ -201,6 +202,7 @@ export class Game {
     this.pushersStarted = true;
     this._spawnAlly(fac);
     window.dispatchEvent(new CustomEvent('ks-banner', { detail: { title: 'ZOMBIE SURVIVAL', sub: 'Hold out for 10 waves' } }));
+    Naija.say('start');
   }
 
   _spawnAlly(fac = this.facZ) {
@@ -250,7 +252,9 @@ export class Game {
     if (!this.bots.some((b) => b.alive && b.team === 'ally')) this._spawnAlly();
     this.ctx.audio.waveHorn();
     window.dispatchEvent(new CustomEvent('ks-banner', { detail: {
-      title: n >= 10 ? 'FINAL WAVE' : 'WAVE ' + n, sub: total + ' undead incoming' } }));
+      title: n >= 10 ? 'NA TODAY! FINAL WAVE' : n === 1 ? 'DEM DON ENTER!' : 'WAVE ' + n, sub: total + ' undead dey come' } }));
+    this._calledBrute = false;
+    Naija.say(n >= 10 ? 'final' : 'waveStart');
   }
 
   _spawnOne() {
@@ -273,7 +277,9 @@ export class Game {
     if (!spot) return false;
     if (!this.facZ && spot.z < -28 && spot.x > -40 && spot.x < -10) { this.ctx.world.openHangarDoor(); this.ctx.audio.doorBang(0, 0.8); }
     if (spawnDoor) this.facZ.forceOpen(spawnDoor, 4.5); // the room door swings open as the horde comes through
-    const z = new Zombie(this.ctx, this.waveQueue.pop(), spot.x, spot.y, spot.z, 'Z-' + (++this.zSeq), this.wave);
+    const type = this.waveQueue.pop();
+    if ((type === 'brute' || type === 'heavy') && !this._calledBrute) { this._calledBrute = true; Naija.say('brute'); }
+    const z = new Zombie(this.ctx, type, spot.x, spot.y, spot.z, 'Z-' + (++this.zSeq), this.wave);
     this.bots.push(z);
     return true;
   }
@@ -284,7 +290,7 @@ export class Game {
       if (this.spawnT <= 0) this.spawnT = this._spawnOne() ? Math.max(0.35, 1.5 - this.wave * 0.1) : 0.5;
       this.zomMsg = 'WAVE ' + this.wave + '/10';
     } else if (this.zombiesAlive() === 0) {
-      if (!this._clearing) { this._clearing = true; this.waveT = this.wave === 0 ? 5 : 6; }
+      if (!this._clearing) { this._clearing = true; this.waveT = this.wave === 0 ? 5 : 6; if (this.wave > 0) Naija.say('clear'); }
       this.waveT -= dt;
       this.zomMsg = this.wave === 0 ? 'GET READY' : 'WAVE ' + this.wave + ' CLEARED · NEXT IN ' + Math.max(0, Math.ceil(this.waveT));
       if (this.waveT <= 0) {
@@ -494,7 +500,8 @@ export class Game {
       this.ctx.audio.loseSting();
     }
     if (this.mode === 'zom') {
-      dom.endTitle.textContent = won ? 'SURVIVED' : 'OVERRUN';
+      dom.endTitle.textContent = won ? 'YOU SURVIVE!' : 'DEM DON FINISH YOU';
+      Naija.say(won ? 'win' : 'lose');
       dom.endBadge.textContent = won ? 'Outbreak contained' : 'The horde broke through';
       dom.endSub.textContent = won ? `10 waves · ${this.zomKills || 0} undead put down` : `Fell on wave ${this.wave} · ${this.zomKills || 0} undead put down`;
     }
