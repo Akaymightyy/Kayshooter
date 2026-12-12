@@ -137,7 +137,7 @@ export function buildPH(world, { lowEnd = false } = {}) {
   const signTex = texSigns();
   const MAT = {
     asphalt: new THREE.MeshStandardMaterial({ map: texAsphalt(), roughness: 0.55, metalness: 0.15 }),
-    dirt: new THREE.MeshStandardMaterial({ map: texDirt(), roughness: 0.95 }),
+    dirt: new THREE.MeshStandardMaterial({ map: texDirt(), color: 0xd8b090, roughness: 0.95 }),
     fence: new THREE.MeshStandardMaterial({ map: texFence(), roughness: 0.95 }),
     zinc: new THREE.MeshStandardMaterial({ map: texZinc(), roughness: 0.7, metalness: 0.35 }),
     plank: new THREE.MeshStandardMaterial({ map: texPlank(), roughness: 0.9 }),

@@ -65,16 +65,16 @@ export class World {
       const su = this.skyDome.material.uniforms; su.horizon.value.set(0x3c0e09); su.top.value.set(0x040206);
       this.sunHalo.material.color.set(0x551108);
       this.sun.intensity = 0;
-      this.hemi.color.set(0x8a5a4c); this.hemi.groundColor.set(0x1a0f0c);
-      this.hemi.intensity = dark ? 0.8 : 1.0;
-      this.scene.environmentIntensity = 0.1;
-      this.scene.fog.color.set(0x2a100c); this.scene.fog.density = dark ? 0.014 : 0.011;
-      f.lampBase = dark ? 26 : 32;
+      this.hemi.color.set(0xfff0e0); this.hemi.groundColor.set(0x8a6a5a);
+      this.hemi.intensity = dark ? 2.7 : 3.0;
+      this.scene.environmentIntensity = dark ? 0.9 : 1.1;
+      this.scene.fog.color.set(0x2a100c); this.scene.fog.density = dark ? 0.011 : 0.009;
+      f.lampBase = dark ? 40 : 48;
     } else { // indoor lighting: no sun, soft bounce light, short dark fog
       this.sun.intensity = 0;
-      this.hemi.color.set(dark ? 0x7a5a52 : 0xf1ead8); this.hemi.groundColor.set(dark ? 0x2a1a18 : 0x7a6a56);
-      this.hemi.intensity = dark ? 0.95 : 1.3;
-      this.scene.environmentIntensity = dark ? 0.1 : 0.32;
+      this.hemi.color.set(dark ? 0xd8b8b0 : 0xf1ead8); this.hemi.groundColor.set(dark ? 0x6a4a44 : 0x7a6a56);
+      this.hemi.intensity = dark ? 1.9 : 1.7;
+      this.scene.environmentIntensity = dark ? 0.35 : 0.45;
       this.scene.fog.color.set(dark ? 0x140807 : 0x1a1d1f); this.scene.fog.density = dark ? 0.018 : 0.011;
       f.pl.forEach((l) => { l.intensity = dark ? 14 : 18; l.color.set(dark ? 0xff9a7a : 0xfff0d0); });
     }
