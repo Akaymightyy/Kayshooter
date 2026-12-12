@@ -19,6 +19,7 @@ import { Effects, BoltSystem } from './effects.js';
 import { SoundEngine } from './audio.js';
 import { Player } from './player.js';
 import { Game } from './game.js';
+import { initPWA } from './pwa.js';
 import { preload, ensureZombies, zombiesReady } from './models.js';
 import { addDecor } from './decor.js';
 
@@ -329,3 +330,5 @@ window.__game = game;
   for (const ev of ['touchstart', 'touchmove', 'touchend']) el.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
   document.body.appendChild(el);
 })();
+
+initPWA();
