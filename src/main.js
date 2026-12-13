@@ -37,6 +37,15 @@ const dom = {
 };
 
 // ---------------- renderer / composer ----------------
+// No WebGL (graphics acceleration off, blocked, or a very old phone): say so instead of a black screen
+{
+  let ok = false;
+  try { const cv = document.createElement('canvas'); ok = !!(cv.getContext('webgl2') || cv.getContext('webgl')); } catch (e) { /* ignore */ }
+  if (!ok) {
+    document.body.insertAdjacentHTML('beforeend', '<div style="position:fixed;inset:0;z-index:100000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#0b0d0c;color:#e6ebd2;text-align:center;padding:24px;font:700 20px system-ui,sans-serif;letter-spacing:.05em"><div>3D graphics are switched off in this browser</div><div style="max-width:340px;font:500 14px/1.5 system-ui,sans-serif;color:#aeb79a;letter-spacing:0">Chrome: Settings, System, turn on "Use graphics acceleration" and restart. Or update Chrome, or open the game in another browser.</div></div>');
+    throw new Error('WebGL unavailable');
+  }
+}
 const isTouch = matchMedia('(pointer: coarse)').matches;
 const renderer = new THREE.WebGLRenderer({ antialias: !isTouch, powerPreference: 'high-performance' });
 // cap framebuffer size per device class: weak mobile GPUs blow up on huge targets (black-screen guard)

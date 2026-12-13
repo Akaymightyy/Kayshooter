@@ -101,6 +101,7 @@ export class Game {
 
   // ================= round flow =================
   startRound(mode = 'tdm') {
+    this._clearTimers();
     this.ctx.player.lockOn = false;
     const { world, player } = this.ctx;
     this.mode = mode;
@@ -500,7 +501,20 @@ export class Game {
   }
 
   /** Return to the lobby without a page reload: clears combat, keeps the world. */
+  /** setTimeout that is cancelled when a round is left or restarted (no ghost end-screens over the lobby) */
+  _later(fn, ms) {
+    this._timers = this._timers || new Set();
+    const id = setTimeout(() => { this._timers.delete(id); fn(); }, ms);
+    this._timers.add(id);
+    return id;
+  }
+
+  _clearTimers() {
+    if (this._timers) { for (const id of this._timers) clearTimeout(id); this._timers.clear(); }
+  }
+
   enterLobby() {
+    this._clearTimers();
     this.state = 'menu';
     this.paused = false;
     this._clearZones();
@@ -552,7 +566,7 @@ export class Game {
       dom.endBadge.textContent = won ? (sx && sx.alerts === 0 ? 'Ghost · never seen' : 'Charges planted · gate reached') : 'Mission failed';
       dom.endSub.textContent = sx ? `${sx.planted}/3 charges · ${sx.takedowns} silent takedowns · ${sx.alerts} alarms` : '';
     }
-    setTimeout(() => dom.endOverlay.classList.remove('hidden'), won ? 900 : 1400);
+    this._later(() => dom.endOverlay.classList.remove('hidden'), won ? 900 : 1400);
   }
 
   // ================= director =================
@@ -923,7 +937,7 @@ export class Game {
       return;
     }
     if (this.enemiesAlive() === 0 && this.state === 'live') {
-      setTimeout(() => this.endRound(true), 700);
+      this._later(() => this.endRound(true), 700);
     }
   }
 
@@ -932,10 +946,10 @@ export class Game {
     if (this.mode === 'train') {
       // no losing in the range — redeploy on the deck pad
       const sp = [[-8, 18.5, 0.34], [20, 26, 2.6], [-30, 8, 1.2], [10, -4, 0.1]][(Math.random() * 4) | 0];
-      setTimeout(() => { if (this.state === 'live') this.ctx.player.reset(sp[0], sp[1], sp[2]); }, 900);
+      this._later(() => { if (this.state === 'live') this.ctx.player.reset(sp[0], sp[1], sp[2]); }, 900);
       return;
     }
-    setTimeout(() => this.endRound(false), 600);
+    this._later(() => this.endRound(false), 600);
   }
 
   onPlayerShot() { if (this.mode === 'stealth' && this.stealth) this.stealth.onShot(this.ctx.player.silenced); }
