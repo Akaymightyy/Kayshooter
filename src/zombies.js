@@ -8,6 +8,7 @@ import { makeCreature } from './models.js';
 import { makeZombieHuman, humansReady } from './humans.js';
 import { Naija } from './naija.js';
 import { makeEnemyTag, updateTag } from './tags.js';
+import { clawSwipe, clawGash } from './claws.js';
 
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 
@@ -45,6 +46,10 @@ export class Zombie {
     this.yaw = Math.random() * Math.PI * 2;
     this.grounded = false;
     this.speed = Math.min(6.2, T.speed * (1 + 0.025 * (wave - 1)) * (0.9 + Math.random() * 0.2));
+    // some of the infected are fast: sprinters (never the big ones) sprint at you, more of them as the waves go on
+    this.sprinter = !T.fat && !T.smart && typeKey !== 'runner' && !opts.lurk && Math.random() < Math.min(0.5, 0.18 + 0.05 * (wave - 1));
+    if (this.sprinter) this.speed = Math.min(6.6, this.speed * 1.75);
+    if (typeKey === 'runner') this.speed = Math.min(6.8, this.speed * 1.12);
     this.target = null;
     this.tickT = Math.random() * 0.3;
     this.atkPhase = -1;
@@ -315,13 +320,14 @@ export class Zombie {
 
       if (this.atkPhase >= 0) {
         this.atkPhase += dt;
+        if (!this.swiped && this.atkPhase >= 0.3 && this.target.isPlayer) { this.swiped = true; clawSwipe(this.cfg.fat ? 1.4 : 1); } // claws come at your face
         if (!this.dealt && this.atkPhase >= 0.62) { // clip impact lands ~40% into the 1.6s swing
           this.dealt = true;
           if (d < reach * 1.4 && Math.abs(dy) < 2.3) this._hit(tgt, this.target.isPlayer, dx / d, dz / d);
         }
         if (this.atkPhase >= 1.15) { this.atkPhase = -1; this.atkT = 0.35 + Math.random() * 0.4; }
       } else if (d < reach && Math.abs(dy) < 2.1 && this.atkT <= 0 && this.hurtT <= 0) {
-        this.atkPhase = 0; this.dealt = false;
+        this.atkPhase = 0; this.dealt = false; this.swiped = false;
         const clip = this._clip(...this.cfg.attacks);
         if (clip) this._play(clip, { once: true, fade: 0.08 });
         // visible lunge toward the target even when the model has no attack clip
@@ -432,7 +438,12 @@ export class Zombie {
 
   _hit(tgt, isPlayer, dx, dz) {
     const dmg = this.cfg.dmg * (1 + 0.04 * (this.wave - 1));
-    if (isPlayer) tgt.takeDamage(dmg, this.pos, null);
+    if (isPlayer) {
+      tgt.takeDamage(dmg, this.pos, null);
+      clawGash(this.cfg.fat ? 1.5 : 1);
+      tgt.shake = Math.min(1, (tgt.shake || 0) + 0.35); // the lunge jolts your view
+      if (tgt.vel) { tgt.vel.x += dx * 2.2; tgt.vel.z += dz * 2.2; }
+    }
     else tgt.takeDamage(dmg, tgt.chestPos.clone(), false, false, V3(dx, 0.2, dz), null);
   }
 }

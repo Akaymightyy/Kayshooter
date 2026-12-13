@@ -128,6 +128,11 @@ export class Bot {
     this.reactT = 0;
     this.hadTarget = false;
     this.flanker = Math.random() < 0.5;
+    // elite hunters: faster, quicker to react, always flank, close the distance and chuck extra grenades.
+    // Only in the open fights (not stealth guards, not target practice).
+    const gm = ctx.game && ctx.game.mode;
+    this.elite = teamKey === 'enemy' && gm !== 'stealth' && gm !== 'train' && gm !== 'zom' && Math.random() < 0.4;
+    if (this.elite) { this.flanker = true; this.grenades = (this.grenades || 0) + 1; }
     this.flankPt = null;
     this.flankT = 0;
     this.seeLostT = 0;
@@ -144,6 +149,7 @@ export class Bot {
     this.role = built.role; this.roleKey = built.roleKey; this.tag = built.tag;
     this.speedMul = built.role.speed;
     this.speed = (3.4 + Math.random() * 0.8) * this.speedMul;
+    if (this.elite) this.speed = Math.min(5.4, this.speed * 1.28);
     this.baseSpeed = this.speed;
     this.hp = Math.round((teamKey === 'enemy' ? CONFIG.BOT_HP : CONFIG.ALLY_HP) * built.role.hp);
     this.flames = built.flames;
@@ -559,7 +565,7 @@ export class Bot {
     let moving = false;
     this.hurtT = Math.max(0, this.hurtT - dt);
     this.reactT -= dt;
-    if (this.target && !this.hadTarget) this.reactT = 0.3 + Math.random() * 0.4; // react, don't snap-shoot
+    if (this.target && !this.hadTarget) this.reactT = this.elite ? 0.12 + Math.random() * 0.18 : 0.3 + Math.random() * 0.4; // react, don't snap-shoot
     this.hadTarget = !!this.target;
     if (this.target) { this.lastThreat = this.target.pos.clone(); this.seeLostT = 0; } else this.seeLostT += dt;
     const hunted = this.lastThreat && !this.passive;
@@ -593,7 +599,7 @@ export class Bot {
       // strafe + range keeping
       this.strafeT -= dt;
       if (this.strafeT <= 0) {
-        this.strafeT = 1.2 + Math.random() * 2.2;
+        this.strafeT = this.elite ? 0.5 + Math.random() * 1.1 : 1.2 + Math.random() * 2.2; // elites never stay predictable
         this.strafeDir = Math.random() < 0.5 ? 1 : -1;
       }
       const sx = Math.cos(this.yaw) * this.strafeDir;
@@ -601,8 +607,9 @@ export class Bot {
       let adv = 0;
       this.unstickT = (this.unstickT || 0) - dt;
       if (dist > 24 || (this.unstickT > 0 && dist > 9)) adv = 1;
+      else if (this.elite && dist > 11) adv = 0.9;   // elites rush you instead of plinking from range
       else if (dist > 15) adv = 0.45;
-      else if (dist < 9) adv = -0.8;
+      else if (dist < 9) adv = this.elite ? -0.2 : -0.8;
       const spd = this.speed;
       this.vel.x = (sx * 0.75 + (dx / dist) * adv) * spd;
       this.vel.z = (sz * 0.75 + (dz / dist) * adv) * spd;
