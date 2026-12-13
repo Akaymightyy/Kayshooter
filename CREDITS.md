@@ -42,3 +42,7 @@ The six Survival enemy classes map onto them with per-type tint, scale, gait and
 voice pitch: WALKER & LURCHER on `zombie_basic`, HUSK on `zombie_arm`, RUNNER on
 `zombie_ribcage`, HEAVY & BRUTE on `zombie_chubby`.
 Draco decoder files in `public/draco/` come from three.js (Apache-2.0).
+
+## City buildings (public/models/buildings/*.glb)
+Quaternius "Downtown City MegaKit" (free version), CC0 1.0 — https://quaternius.com. Source mirror used: github.com/tilakpatell/tilakverse-assets.
+Converted to .glb with textures resized to 1024 px WebP; vertex-colour "wear" attribute removed (it only works with the pack's engine shaders).

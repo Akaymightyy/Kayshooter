@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { glowSprite } from './textures.js';
+import { addCityBlocks } from './buildings.js';
 
 export const OX = 5200;
 const T = 4;
@@ -328,6 +329,14 @@ export function buildPH(world, { lowEnd = false } = {}) {
     l.position.set(x + OX, 5.6, z);
     l.visible = false; group.add(l); pl.push(l);
   }
+
+  // ---------- real city blocks beyond the arena (CC0 Quaternius) ----------
+  addCityBlocks(group, OX, [
+    [-90, -10, 'L', Math.PI / 2], [-92, 24, 'M', Math.PI / 2], [-92, -44, 'S', Math.PI / 2],
+    [90, -12, 'M', -Math.PI / 2], [92, 22, 'S', -Math.PI / 2], [92, 50, 'L', -Math.PI / 2],
+    [-44, -66, 'S', 0], [-6, -68, 'L', 0], [34, -66, 'M', 0],
+    [-36, 66, 'M', Math.PI], [8, 68, 'S', Math.PI], [50, 66, 'L', Math.PI],
+  ], { col, lowEnd, farGround: true });
 
   // ---------- gas flares on the horizon (Niger Delta) ----------
   const flames = [];

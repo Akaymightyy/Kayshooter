@@ -1,0 +1,12 @@
+<!doctype html><body style="margin:0"><script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+const r=new THREE.WebGLRenderer({antialias:true});r.setSize(1100,620);document.body.appendChild(r.domElement);r.toneMapping=THREE.ACESFilmicToneMapping;
+const s=new THREE.Scene();s.background=new THREE.Color(0x9bb7d4);const pm=new THREE.PMREMGenerator(r);s.environment=pm.fromScene(new RoomEnvironment(),0.04).texture;
+const sun=new THREE.DirectionalLight(0xfff0d8,2.5);sun.position.set(30,50,20);s.add(sun);
+const g=new THREE.Mesh(new THREE.PlaneGeometry(200,200),new THREE.MeshStandardMaterial({color:0x555555}));g.rotation.x=-Math.PI/2;s.add(g);
+const L=new GLTFLoader();let x=-24;window.info=[];
+for(const n of ['Building_Small_1','Building_Medium_2_001','Building_Large_2']){L.load('/public/models/buildings/'+n+'.glb',gl=>{const o=gl.scene;const b=new THREE.Box3().setFromObject(o);const sz=b.getSize(new THREE.Vector3());window.info.push(n+' '+sz.x.toFixed(1)+'x'+sz.y.toFixed(1)+'x'+sz.z.toFixed(1));o.position.x=x+(-b.min.x);x+=sz.x+4;s.add(o);},undefined,e=>window.info.push('ERR '+n+e));}
+const c=new THREE.PerspectiveCamera(45,1100/620,0.1,500);c.position.set(5,14,48);c.lookAt(5,8,0);
+window.go=()=>{r.render(s,c);window.done=1};setTimeout(window.go,4000);
+</script>
