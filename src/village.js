@@ -7,6 +7,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildNavGrid } from './navgrid.js';
 import { rng, canvas, tex, speck, texAsphalt, texDirt, texFence, texZinc, texPlank, texCrate, texSigns, SIGNS, boxGeo } from './ph.js';
 import { glowSprite } from './textures.js';
+import { buildHouse } from './houses.js';
 
 export const OX = 8000;
 const _m = new THREE.Matrix4();
@@ -50,6 +51,14 @@ export function buildVillage(world, { lowEnd = false } = {}) {
     conc: new THREE.MeshStandardMaterial({ color: 0xa09a8c, roughness: 0.95 }),
     cross: new THREE.MeshStandardMaterial({ color: 0xf0e8d0, roughness: 0.6 }),
     bell: new THREE.MeshStandardMaterial({ color: 0xc9a23a, roughness: 0.35, metalness: 0.8 }),
+    wood: new THREE.MeshStandardMaterial({ map: texPlank(), color: 0x7a5232, roughness: 0.9 }),
+    shutG: new THREE.MeshStandardMaterial({ color: 0x3f6b4a, roughness: 0.85 }),
+    shutB: new THREE.MeshStandardMaterial({ color: 0x3a5f86, roughness: 0.85 }),
+    shutR: new THREE.MeshStandardMaterial({ color: 0x8a3a2c, roughness: 0.85 }),
+    rust: new THREE.MeshStandardMaterial({ map: texZinc(), color: 0xc08a68, roughness: 0.8, metalness: 0.25 }),
+    tank: new THREE.MeshStandardMaterial({ color: 0x1d2a3a, roughness: 0.5 }),
+    jerry: new THREE.MeshStandardMaterial({ color: 0xd9b52a, roughness: 0.6 }),
+    bush: new THREE.MeshStandardMaterial({ color: 0x3d6a2a, roughness: 0.9 }),
   };
   const houseMats = [MAT.terracotta, MAT.cream, MAT.teal, MAT.pink];
 
@@ -90,42 +99,17 @@ export function buildVillage(world, { lowEnd = false } = {}) {
 
   // ---------- houses (solid shells) with gabled zinc roofs ----------
   const houses = [];
-  const house = (x, z, w, d, h = 3.2, mi = 0) => {
-    solid(w, h, d, houseMats[mi % 4], x, h / 2, z, 'wall');
-    const along = w >= d ? 'x' : 'z', span = along === 'x' ? d : w, len = along === 'x' ? w : d;
-    const a = 0.42, half = span / 2 + 0.35, sl = half / Math.cos(a);
-    for (const sgn of [-1, 1]) {
-      const g = boxGeo(along === 'x' ? len + 0.7 : sl, 0.12, along === 'x' ? sl : len + 0.7);
-      const off = half / 2 * sgn;
-      addGeo(g, MAT.zinc, x + (along === 'x' ? 0 : off), h + half * Math.tan(a) / 2 + 0.02, z + (along === 'x' ? off : 0),
-        along === 'x' ? -sgn * a : 0, 0, along === 'x' ? 0 : sgn * a);
-    }
-    // gable fill so the roof is not hollow
-    const gh = half * Math.tan(a);
-    for (const e of [-1, 1]) {
-      const shape = new THREE.Shape(); shape.moveTo(-half, 0); shape.lineTo(half, 0); shape.lineTo(0, gh); shape.closePath();
-      const sg = new THREE.ShapeGeometry(shape);
-      if (along === 'x') addGeo(sg, houseMats[mi % 4], x + e * (len / 2 + 0.01), h, z, 0, e * Math.PI / 2, 0);
-      else addGeo(sg, houseMats[mi % 4], x, h, z + e * (len / 2 + 0.01), 0, e > 0 ? 0 : Math.PI, 0);
-    }
-    // door + windows on the long faces, some lit
-    for (const f of [-1, 1]) {
-      const fz = along === 'x' ? z + f * (d / 2 + 0.03) : z, fx = along === 'x' ? x : x + f * (w / 2 + 0.03);
-      const n = Math.max(1, Math.floor(len / 3.2));
-      for (let k = 0; k < n; k++) {
-        const o = (k - (n - 1) / 2) * 3.0;
-        const px = along === 'x' ? fx + o : fx, pz = along === 'x' ? fz : fz + o;
-        const lit = R() < 0.35;
-        const pw = new THREE.PlaneGeometry(0.9, 1.0);
-        addGeo(pw, lit ? MAT.lit : MAT.glass, px, 1.9, pz, 0, along === 'x' ? (f > 0 ? 0 : Math.PI) : (f > 0 ? Math.PI / 2 : -Math.PI / 2), 0);
-        if (k === 0 && f === 1) { const dg = new THREE.PlaneGeometry(1.1, 2.1); addGeo(dg, MAT.plank, px + (along === 'x' ? 1.4 : 0), 1.05, pz + (along === 'x' ? 0 : 1.4), 0, along === 'x' ? 0 : Math.PI / 2, 0); }
-      }
-    }
+  const lamps = [];
+  const henv = { MAT, R, solid, push: (g, m) => { if (!buckets.has(m)) buckets.set(m, []); buckets.get(m).push(g); } };
+  // houses are built in village-local coords; OX is added when we move the merged geometry
+  henv.push = (g, m) => { g.translate(OX, 0, 0); if (!buckets.has(m)) buckets.set(m, []); buckets.get(m).push(g); };
+  const house = (x, z, w, d, h, mi, idx) => {
+    for (const l of buildHouse(henv, x, z, w, d, h, mi, idx)) lamps.push(l);
     houses.push({ x, z, w, d });
   };
   [[-20, -12, 8, 6], [-20, 12, 8, 6], [-34, -14, 7, 6], [-34, 16, 7, 6], [-48, -8, 8, 6], [-48, 12, 8, 6], [-12, 32, 7, 6], [-28, 34, 8, 6], [-46, 34, 7, 6],
     [-14, -34, 7, 6], [-30, -38, 8, 6], [-46, -30, 7, 6], [20, -12, 8, 6], [20, 14, 8, 6], [34, -14, 7, 6], [34, 16, 7, 6], [50, -8, 8, 6], [14, 34, 7, 6],
-    [30, 38, 8, 6], [48, 34, 7, 6], [16, -36, 8, 6], [50, 14, 7, 6]].forEach(([x, z, w, d], i) => house(x, z, w, d, 3.1 + (i % 3) * 0.2, i));
+    [30, 38, 8, 6], [48, 34, 7, 6], [16, -36, 8, 6], [50, 14, 7, 6]].forEach(([x, z, w, d], i) => house(x, z, w, d, 3.1 + (i % 3) * 0.2, i, i));
 
   // ---------- church with bell tower (north-east) ----------
   solid(11, 5, 7, MAT.white, 42, 2.5, -30, 'wall');
@@ -207,9 +191,6 @@ export function buildVillage(world, { lowEnd = false } = {}) {
   addGeo(new THREE.CylinderGeometry(0.12, 0.18, 14, 6), MAT.steel, -48, 7, -20); col(-48, 3, -20, 0.5, 6, 0.5);
   solid(3, 2.4, 2.4, MAT.green, 46, 1.2, 18); sign('FUEL STATION', 2.6, 1.0, 46, 2.9, 16.78, Math.PI);
   solid(3, 2.4, 2.4, MAT.green, -6, 1.2, 38.5);
-  // lanterns on houses
-  const lamps = [];
-  for (const [x, z] of [[-16.2, -8.8], [16.2, 10.8], [-30.2, 12.7], [30.2, -10.8], [-44.2, 8.8], [46.2, -11.8], [-10, 29.2], [18, 31]]) { addGeo(new THREE.SphereGeometry(0.16, 8, 6), MAT.lit, x, 2.5, z); lamps.push([x, z]); }
 
   // ---------- merge ----------
   const losMeshes = [];
@@ -228,7 +209,7 @@ export function buildVillage(world, { lowEnd = false } = {}) {
 
   // lantern glow sprites
   const glow = new THREE.SpriteMaterial({ map: glowSprite('rgba(255,190,110,0.9)', 'rgba(255,150,60,0)'), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
-  for (const [x, z] of lamps) { const s = new THREE.Sprite(glow); s.position.set(x + OX, 2.5, z); s.scale.set(3.4, 3.4, 1); group.add(s); }
+  for (const [x, y, z] of lamps) { const s = new THREE.Sprite(glow); s.position.set(x + OX, y, z); s.scale.set(3.4, 3.4, 1); group.add(s); }
 
   // ---------- plant sites + gate ----------
   const sites = [
