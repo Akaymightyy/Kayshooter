@@ -240,9 +240,10 @@ window.addEventListener('resize', () => {
 });
 
 // ---------------- automatic quality (keeps phones smooth) ----------------
-const maxPR = Math.min(window.devicePixelRatio, isTouch ? 1.5 : 1.75);
+const maxPRfull = Math.min(window.devicePixelRatio, isTouch ? 1.5 : 1.75);
+const maxPRof = () => (window.__ksLow ? Math.min(maxPRfull, 1) : maxPRfull);
 const minPR = isTouch ? 0.9 : 0.9; // never go below this: lower looked blurry
-let curPR = maxPR, adaptT = 0, adaptN = 0, adaptCalm = 0;
+let curPR = maxPRfull, adaptT = 0, adaptN = 0, adaptCalm = 0;
 function setRes(pr) {
   curPR = pr;
   renderer.setPixelRatio(pr);
@@ -256,8 +257,9 @@ function adaptQuality(rawDt) {
   if (adaptT < 2) return;
   const fps = adaptN / adaptT;
   adaptT = 0; adaptN = 0;
+  if (curPR > maxPRof()) setRes(maxPRof());
   if (fps < 40 && curPR > minPR) { setRes(Math.max(minPR, curPR - 0.1)); adaptCalm = 0; }
-  else if (fps > 57 && curPR < maxPR) { if (++adaptCalm >= 3) { setRes(Math.min(maxPR, curPR + 0.1)); adaptCalm = 0; } }
+  else if (fps > 57 && curPR < maxPRof()) { if (++adaptCalm >= 3) { setRes(Math.min(maxPRof(), curPR + 0.1)); adaptCalm = 0; } }
   else adaptCalm = 0;
 }
 

@@ -28,6 +28,9 @@ export function initSettings({ composer, bloom, audio, player, world, renderer, 
     bloom.strength = s.quality === 'ultra' ? 0.62 : 0.52;
     if (audio.master) audio.master.gain.value = s.volume / 100;
     player.sens = s.sens / 100;
+    if (s.quality === 'low' && !s._lowDone) { s._lowDone = true; s.shadows = false; s.bloom = false; s.glass = false; bloom.enabled = false; }
+    if (s.quality !== 'low') s._lowDone = false;
+    window.__ksLow = s.quality === 'low';
     applyShadows();
     applyGlass();
     if (bodycam) { bodycam.set(!!s.bodycam); bodycam.setExposure(s.bcexp); }
@@ -41,7 +44,8 @@ export function initSettings({ composer, bloom, audio, player, world, renderer, 
     <div class="ks-card">
       <h2>Settings</h2>
       <div class="row"><label>Graphics</label>
-        <div class="seg" id="sQuality"><button data-v="low">Low</button><button data-v="med">Med</button><button data-v="high">High</button><button data-v="ultra">Ultra 4K</button></div></div>
+        <div class="seg" id="sQuality"><button data-v="low">Low (fast)</button><button data-v="med">Med</button><button data-v="high">High</button><button data-v="ultra">Ultra 4K</button></div></div>
+      <div class="row" id="sLowNote" style="display:none;font-size:12px;opacity:.8">Low: no shadows, fewer buildings, softer picture. Reload the game once so city maps rebuild lighter.</div>
       <div class="row"><label>Real-time shadows</label>
         <div class="seg" id="sShadows"><button data-v="1">On</button><button data-v="0">Off</button></div></div>
       <div class="row"><label>Refraction glass</label>
@@ -66,6 +70,7 @@ export function initSettings({ composer, bloom, audio, player, world, renderer, 
     m.querySelectorAll('#sNaija button').forEach((b) => b.classList.toggle('on', (b.dataset.v === '1') === !!s.naijaVoice));
     m.querySelectorAll('#sBodycam button').forEach((b) => b.classList.toggle('on', (b.dataset.v === '1') === !!s.bodycam));
     m.querySelectorAll('#sBloom button').forEach((b) => b.classList.toggle('on', (b.dataset.v === '1') === !!s.bloom));
+    $('sLowNote').style.display = s.quality === 'low' ? '' : 'none';
     $('sBc').value = s.bcexp; $('sBcV').textContent = s.bcexp + '%';
     $('sVol').value = s.volume; $('sVolV').textContent = s.volume + '%';
     $('sSens').value = s.sens; $('sSensV').textContent = s.sens + '%';

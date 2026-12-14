@@ -14,6 +14,13 @@ import { deckTexture, panelWallTexture, hazardTexture, crackTexture, glowSprite,
 
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 
+/** true on phones, or when the player picked Graphics: Low */
+export function lowGfx() {
+  let q = '';
+  try { q = (JSON.parse(localStorage.getItem('ks_settings_v1') || '{}')).quality || ''; } catch (e) { /* ignore */ }
+  return q === 'low' || (q === '' && matchMedia('(pointer: coarse)').matches) || (q === 'med' && matchMedia('(pointer: coarse)').matches);
+}
+
 export class World {
   constructor(scene, renderer) {
     this.scene = scene;
@@ -53,7 +60,7 @@ export class World {
   ensureFacility(which) {
     let f = this.facilities[which];
     if (!f) {
-      const lowEnd = matchMedia('(pointer: coarse)').matches;
+      const lowEnd = lowGfx();
       f = this.facilities[which] = which === 'village' ? buildVillage(this, { lowEnd }) : which === 'abuja' ? buildAbuja(this, { lowEnd }) : which === 'station' ? buildStation(this, { lowEnd }) : which === 'kaduna' ? buildKaduna(this, { lowEnd }) : which === 'downtown' ? buildDowntown(this, { lowEnd }) : which === 'lagos' ? buildLagos(this, { lowEnd }) : buildPH(this, { lowEnd });
       for (const c of f.colliders) c.gone = true;
     }
