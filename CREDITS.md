@@ -49,3 +49,5 @@ Converted to .glb with textures resized to 1024 px WebP; vertex-colour "wear" at
 
 ## Tokyo Station map (src/station.js)
 Inspired by "Kōenji Station" by norio — https://github.com/norio/tokyo-platform (MIT License, Copyright (c) 2026 norio). No code or assets were copied; the map is an original, lightweight rebuild (procedural textures and boxes) so it runs on phones.
+
+- **Downtown map road/sidewalk tiles** (`public/models/city/street_kit.glb`): Quaternius "Downtown City MegaKit" (Standard, CC0) - https://quaternius.itch.io/downtown-city-megakit . Tiles repacked, textures downsized.
