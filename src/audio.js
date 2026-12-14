@@ -69,9 +69,9 @@ export class SoundEngine {
     this.enabled = true;
 
     // outdoor reverb tail + canyon echo (shared sends)
-    const rlen = Math.floor(this.ctx.sampleRate * 1.8);
-    const ir = this.ctx.createBuffer(2, rlen, this.ctx.sampleRate);
-    for (let c = 0; c < 2; c++) {
+    const rlen = Math.floor(this.ctx.sampleRate * 0.9);   // short + mono: cheap on phones
+    const ir = this.ctx.createBuffer(1, rlen, this.ctx.sampleRate);
+    for (let c = 0; c < 1; c++) {
       const ch = ir.getChannelData(c);
       for (let i = 0; i < rlen; i++) ch[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / rlen, 3.2);
     }
@@ -130,18 +130,24 @@ export class SoundEngine {
     if (!this.enabled) return;
     if (id === 'rocket') return this.rocketLaunch(vol, pan);
     const set = GUN_SAMPLES[id] || GUN_SAMPLES.rifle;
+    // keep the audio thread light: thin out bot fire, and drop extra layers on fast player fire
+    const tn = this.now();
+    if (far) {
+      if (tn - (this._lastFar || 0) < 0.07) return;
+      this._lastFar = tn;
+    }
+    const rapid = !far && tn - (this._lastNear || 0) < 0.14;
+    if (!far) this._lastNear = tn;
     const pick = (arr) => arr[(Math.random() * arr.length) | 0];
     const name = far ? pick(set.far) : pick(set.near);
     const ok = this._play(name, { vol: set.gain * vol, pan, rate: 0.96 + Math.random() * 0.08,
-      wet: far ? 0.3 : 0.14, echo: far ? 0.26 : 0.1 });
+      wet: far ? 0.12 : (rapid ? 0 : 0.12), echo: 0 });
     if (!ok) return this.plasma(pan); // samples still decoding
     if (!far) {
+      if (rapid) return;
       // chest-punch body under the player's own shots + a whisper of crack
       this._tone(0.14, { type: 'sine', f0: 68, f1: 30, gain: 0.3 * vol, pan });
       this._noise(0.04, { type: 'highpass', freq: 3400, gain: 0.09 * vol, pan });
-    } else {
-      // distant low rumble so far fire feels around you, not in your face
-      this._tone(0.3, { type: 'sine', f0: 55, f1: 26, gain: 0.12 * vol, pan });
     }
   }
 

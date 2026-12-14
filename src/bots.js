@@ -131,6 +131,7 @@ export class Bot {
     // elite hunters: faster, quicker to react, always flank, close the distance and chuck extra grenades.
     // Only in the open fights (not stealth guards, not target practice).
     const gm = ctx.game && ctx.game.mode;
+    this.rage = gm !== 'train';   // fights hard the instant it sees you
     this.elite = teamKey === 'enemy' && gm !== 'stealth' && gm !== 'train' && gm !== 'zom' && Math.random() < 0.4;
     if (this.elite) { this.flanker = true; this.grenades = (this.grenades || 0) + 1; }
     this.flankPt = null;
@@ -281,13 +282,12 @@ export class Bot {
     this.nextFireT -= dt;
     if (this.nextFireT > 0) return;
     if (this.burstLeft <= 0) {
-      this.burstLeft = 3;
-      this.nextFireT = 1.1 + Math.random() * 0.9;
-      return;
+      if (this.rage) { this.burstLeft = 5 + (Math.random() * 5 | 0); }
+      else { this.burstLeft = 3; this.nextFireT = 1.1 + Math.random() * 0.9; return; }
     }
-    this.nextFireT = 0.11;
+    this.nextFireT = this.rage ? 0.1 : 0.11;
     this.burstLeft--;
-    if (this.burstLeft === 0) { this.nextFireT = 1.2 + Math.random() * 1.0; this.bursts++; }
+    if (this.burstLeft === 0) { this.nextFireT = this.rage ? 0.2 + Math.random() * 0.35 : 1.2 + Math.random() * 1.0; this.bursts++; }
 
     const muzzleWorld = new THREE.Vector3();
     muzzleWorld.set(this.pos.x + Math.sin(this.yaw) * 0.75, this.pos.y + 1.1, this.pos.z + Math.cos(this.yaw) * 0.75);
@@ -557,7 +557,7 @@ export class Bot {
     }
     this.losT -= dt;
     if (this.losT <= 0) {
-      this.losT = 0.28 + Math.random() * 0.2;
+      this.losT = this.rage ? 0.1 + Math.random() * 0.08 : 0.28 + Math.random() * 0.2;
       this.target = this._pickTarget();
       this.hasLOS = !!this.target;
     }
@@ -565,14 +565,14 @@ export class Bot {
     let moving = false;
     this.hurtT = Math.max(0, this.hurtT - dt);
     this.reactT -= dt;
-    if (this.target && !this.hadTarget) this.reactT = this.elite ? 0.12 + Math.random() * 0.18 : 0.3 + Math.random() * 0.4; // react, don't snap-shoot
+    if (this.target && !this.hadTarget) { this.reactT = this.rage ? (this.elite ? 0 : Math.random() * 0.1) : (this.elite ? 0.12 + Math.random() * 0.18 : 0.3 + Math.random() * 0.4); if (this.rage) this.nextFireT = Math.min(this.nextFireT, 0); }
     this.hadTarget = !!this.target;
     if (this.target) { this.lastThreat = this.target.pos.clone(); this.seeLostT = 0; } else this.seeLostT += dt;
     const hunted = this.lastThreat && !this.passive;
 
     // ---- decide: duck into cover? ----
     this.attackT -= dt;
-    if (this.mode === 'attack' && this.target && this.attackT <= 0 && (this.bursts >= 2 || (this.hurtT > 0 && this.hp < 75))) {
+    if (this.mode === 'attack' && this.target && this.attackT <= 0 && (this.rage ? (this.hp < 35 && this.hurtT > 0) : (this.bursts >= 2 || (this.hurtT > 0 && this.hp < 75)))) {
       const cp = this._findCover(this.target.pos);
       this.bursts = 0;
       if (cp) { this.mode = 'cover'; this.coverPt = cp; this.coverT = 1.6 + Math.random() * 1.8; }
@@ -607,6 +607,7 @@ export class Bot {
       let adv = 0;
       this.unstickT = (this.unstickT || 0) - dt;
       if (dist > 24 || (this.unstickT > 0 && dist > 9)) adv = 1;
+      else if (this.rage) adv = dist > 6 ? 0.9 : 0.1;   // rage: charge the player, never back off
       else if (this.elite && dist > 11) adv = 0.9;   // elites rush you instead of plinking from range
       else if (dist > 15) adv = 0.45;
       else if (dist < 9) adv = this.elite ? -0.2 : -0.8;
