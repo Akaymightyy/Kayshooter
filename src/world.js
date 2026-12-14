@@ -7,6 +7,7 @@ import { buildVillage } from './village.js';
 import { buildAbuja } from './abuja.js';
 import { buildLagos } from './lagos.js';
 import { buildDowntown } from './downtown.js';
+import { buildKaduna } from './kaduna.js';
 import { buildStation } from './station.js';
 import { buildFacility } from './facility.js';
 import { deckTexture, panelWallTexture, hazardTexture, crackTexture, glowSprite, crateTexture, containerTexture } from './textures.js';
@@ -56,7 +57,7 @@ export class World {
     let f = this.facilities[which];
     if (!f) {
       const lowEnd = matchMedia('(pointer: coarse)').matches;
-      f = this.facilities[which] = which === 'village' ? buildVillage(this, { lowEnd }) : which === 'abuja' ? buildAbuja(this, { lowEnd }) : which === 'station' ? buildStation(this, { lowEnd }) : which === 'downtown' ? buildDowntown(this, { lowEnd }) : which === 'lagos' ? buildLagos(this, { lowEnd }) : buildPH(this, { lowEnd });
+      f = this.facilities[which] = which === 'village' ? buildVillage(this, { lowEnd }) : which === 'abuja' ? buildAbuja(this, { lowEnd }) : which === 'station' ? buildStation(this, { lowEnd }) : which === 'kaduna' ? buildKaduna(this, { lowEnd }) : which === 'downtown' ? buildDowntown(this, { lowEnd }) : which === 'lagos' ? buildLagos(this, { lowEnd }) : buildPH(this, { lowEnd });
       for (const c of f.colliders) c.gone = true;
     }
     this.facility = f;

@@ -90,7 +90,7 @@ export class Game {
   _applyMap(mode) {
     const { world, camera, bodycam } = this.ctx;
     const ch = mode === 'stealth' ? 'village' : (Game.mapChoice() === 'village' ? 'port' : Game.mapChoice());
-    const want = ch === 'facility' || ch === 'ph' || ch === 'village' || ch === 'abuja' || ch === 'station' || ch === 'lagos' || ch === 'downtown';
+    const want = ch === 'facility' || ch === 'ph' || ch === 'village' || ch === 'abuja' || ch === 'station' || ch === 'lagos' || ch === 'downtown' || ch === 'kaduna';
     world.setFacility(want, want && mode === 'zom', ch);
     camera.far = ch === 'facility' ? 150 : ch === 'ph' || ch === 'village' ? 1000 : 1400;
     camera.updateProjectionMatrix();
@@ -186,7 +186,7 @@ export class Game {
   _night(on) {
     const { world, audio, camera, bodycam } = this.ctx;
     const bc = !!(bodycam && bodycam.on);
-    const daylight = world.facility.on && (world.facility.key === 'abuja' || world.facility.key === 'station' || world.facility.key === 'lagos' || world.facility.key === 'downtown');
+    const daylight = world.facility.on && (world.facility.key === 'abuja' || world.facility.key === 'station' || world.facility.key === 'lagos' || world.facility.key === 'downtown' || world.facility.key === 'kaduna');
     if (!world.facility.on || daylight) world.setZombieNight(on || bc, on ? 'red' : 'blue');
     if (daylight) world.facility.setNight(on || bc);
     audio.horrorBed(on);
