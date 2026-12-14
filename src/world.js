@@ -253,11 +253,11 @@ export class World {
       this.sunHalo.material.color.set(0x8fb4ff);
       u.cloudCol.value.set(0x1c2740); u.stars.value = 1;
     } else if (on) {
-      u.top.value.set(0x06030a); u.horizon.value.set(0x4a120d);
-      fog.color.set(0x2a0e0c); fog.density = 0.0046;
-      this.sun.color.set(0xff6a3c); this.sun.intensity = 0.8;
-      this.hemi.intensity = 0.16;
-      this.scene.environmentIntensity = 0.14;
+      u.top.value.set(0x120610); u.horizon.value.set(0x8a2a1c);
+      fog.color.set(0x4a1a14); fog.density = 0.0034;
+      this.sun.color.set(0xff8a58); this.sun.intensity = 1.7;
+      this.hemi.intensity = 0.95;      // brighter blood-moon night: readable, still red
+      this.scene.environmentIntensity = 0.65;
       this.sunHalo.material.color.set(0xff3a1a);
       u.cloudCol.value.set(0x3a1410); u.stars.value = 0.4;
     } else {
