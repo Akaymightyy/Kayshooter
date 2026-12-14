@@ -90,7 +90,7 @@ export class Game {
   _applyMap(mode) {
     const { world, camera, bodycam } = this.ctx;
     const ch = mode === 'stealth' ? 'village' : (Game.mapChoice() === 'village' ? 'port' : Game.mapChoice());
-    const want = ch === 'facility' || ch === 'ph' || ch === 'village' || ch === 'abuja' || ch === 'station';
+    const want = ch === 'facility' || ch === 'ph' || ch === 'village' || ch === 'abuja' || ch === 'station' || ch === 'lagos';
     world.setFacility(want, want && mode === 'zom', ch);
     camera.far = ch === 'facility' ? 150 : ch === 'ph' || ch === 'village' ? 1000 : 1400;
     camera.updateProjectionMatrix();
@@ -186,9 +186,9 @@ export class Game {
   _night(on) {
     const { world, audio, camera, bodycam } = this.ctx;
     const bc = !!(bodycam && bodycam.on);
-    const abuja = world.facility.on && (world.facility.key === 'abuja' || world.facility.key === 'station');
-    if (!world.facility.on || abuja) world.setZombieNight(on || bc, on ? 'red' : 'blue');
-    if (abuja) world.facility.setNight(on || bc);
+    const daylight = world.facility.on && (world.facility.key === 'abuja' || world.facility.key === 'station' || world.facility.key === 'lagos');
+    if (!world.facility.on || daylight) world.setZombieNight(on || bc, on ? 'red' : 'blue');
+    if (daylight) world.facility.setNight(on || bc);
     audio.horrorBed(on);
     if (!this.flash) {
       this.flash = new THREE.SpotLight(0xfff1d6, 0, 60, 0.42, 0.75, 1.7);
@@ -196,7 +196,7 @@ export class Game {
       this.flash.target.position.set(0, 0, -6);
       camera.add(this.flash, this.flash.target);
     }
-    const indoor = world.facility.on && !abuja;
+    const indoor = world.facility.on && !daylight;
     // Physical falloff (decay 2, intensity in candela). Full power only in zombie night or bodycam;
     // on the facility the beam doubles as a soft corridor fill. The old 95-160 with decay 1.15
     // nuked every close wall to pure white.
