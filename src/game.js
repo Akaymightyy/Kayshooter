@@ -100,7 +100,22 @@ export class Game {
   }
 
   // ================= round flow =================
+  /** City maps load models/textures asynchronously: wait for them (behind a loading card) so nothing pops in after the round starts. */
   startRound(mode = 'tdm') {
+    const ch = mode === 'stealth' ? 'village' : Game.mapChoice();
+    const fac = ['downtown', 'kaduna'].includes(ch) ? this.ctx.world.ensureFacility(ch) : null;
+    if (!fac || !fac.pending) return this._startRound(mode);
+    const token = this._loadToken = (this._loadToken || 0) + 1;
+    const card = this._loadCard || (this._loadCard = Object.assign(document.createElement('div'), {
+      style: 'position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;background:#0b0d10;color:#e8e2d0;font:700 18px system-ui,sans-serif;letter-spacing:.18em',
+    }));
+    card.textContent = 'LOADING CITY...';
+    document.body.appendChild(card);
+    const go = () => { if (token !== this._loadToken) return; this._loadToken++; card.remove(); this._startRound(mode); };
+    Promise.race([fac.ready, new Promise((r) => setTimeout(r, 25000))]).then(go, go);
+  }
+
+  _startRound(mode = 'tdm') {
     this._clearTimers();
     this.ctx.player.lockOn = false;
     const { world, player } = this.ctx;

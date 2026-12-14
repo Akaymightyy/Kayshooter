@@ -49,17 +49,23 @@ export class World {
     for (const c of this.facility.colliders) c.gone = true; // map is off until a round asks for it
   }
 
-  /** Switch to / from an enclosed map ('facility' = underground bunker, 'ph' = Port Harcourt night market). `dark` = horror lighting. */
-  setFacility(on, dark = false, which = 'facility') {
-    const cur = this.facility;
-    if (cur.on && (!on || cur.key !== which)) this._facOff(cur);
-    if (!on) return;
+  /** Build (but do not show) a map so its models and textures can load while the player is still in the menu. */
+  ensureFacility(which) {
     let f = this.facilities[which];
     if (!f) {
       const lowEnd = matchMedia('(pointer: coarse)').matches;
       f = this.facilities[which] = which === 'village' ? buildVillage(this, { lowEnd }) : which === 'abuja' ? buildAbuja(this, { lowEnd }) : which === 'station' ? buildStation(this, { lowEnd }) : which === 'kaduna' ? buildKaduna(this, { lowEnd }) : which === 'downtown' ? buildDowntown(this, { lowEnd }) : which === 'lagos' ? buildLagos(this, { lowEnd }) : buildPH(this, { lowEnd });
       for (const c of f.colliders) c.gone = true;
     }
+    return f;
+  }
+
+  /** Switch to / from an enclosed map ('facility' = underground bunker, 'ph' = Port Harcourt night market). `dark` = horror lighting. */
+  setFacility(on, dark = false, which = 'facility') {
+    const cur = this.facility;
+    if (cur.on && (!on || cur.key !== which)) this._facOff(cur);
+    if (!on) return;
+    const f = this.ensureFacility(which);
     this.facility = f;
     if (!f.on) this._facOn(f);
     this._facDark = dark;

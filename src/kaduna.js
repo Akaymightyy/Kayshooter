@@ -156,7 +156,7 @@ export function buildKaduna(world, { lowEnd = false } = {}) {
 
   // ---------- kit: road tiles merged by material, buildings cloned ----------
   void sidewalkFill;
-  load('city/street_kit').then((gltf) => {
+  const pKit = load('city/street_kit').then((gltf) => {
     const pieces = {};
     for (const sc of gltf.scenes) for (const c of sc.children) pieces[c.name] = c;
     const byMat = new Map();
@@ -190,7 +190,7 @@ export function buildKaduna(world, { lowEnd = false } = {}) {
     }
   }).catch(() => {});
   const keys = [...new Set(spots.map((s) => s.k))];
-  Promise.all(keys.map((k) => load(BLD[k].file).then((g) => [k, g]))).then((res) => {
+  const pBld = Promise.all(keys.map((k) => load(BLD[k].file).then((g) => [k, g]))).then((res) => {
     const src = Object.fromEntries(res);
     const list = lowEnd ? spots.filter((_, i) => i % 3 !== 1) : spots;
     for (const s of list) {
@@ -203,6 +203,9 @@ export function buildKaduna(world, { lowEnd = false } = {}) {
       group.add(o);
     }
   }).catch(() => {});
+
+  // resolves once every model (and hi-res texture) is in, so the map is shown complete instead of popping in
+  const ready = Promise.allSettled([pKit, pBld, ...(typeof hiWait !== 'undefined' ? hiWait : [])]).then(() => { api.pending = false; });
 
   // ---------- spawns ----------
   const W = (x, z, y = 0) => [x + OX, y, z];
@@ -294,6 +297,7 @@ export function buildKaduna(world, { lowEnd = false } = {}) {
   // ---------- runtime ----------
   let night = false, t = 0;
   const api = {
+    pending: true, ready: null,
     on: false, outdoor: false, key: 'kaduna', group, doors: [], nodes: [], spawns, path, clearLine, doorOf: () => null,
     colliders, losMeshes, pl, OX, H: 30, isKaduna: true,
     set(on) { api.on = on; group.visible = on; pl.forEach((l) => { l.visible = on && night; l.intensity = on && night ? 26 : 0; }); },
@@ -317,6 +321,7 @@ export function buildKaduna(world, { lowEnd = false } = {}) {
       }
     },
   };
+  api.ready = ready;
   api.setNight(false);
   void lampHeads;
   return api;

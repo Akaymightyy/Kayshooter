@@ -141,6 +141,9 @@ function openInventory() {
 }
 
 /* ================= init ================= */
+// city maps stream big models/textures: start loading them while the player is still in the menu
+function warmMap(k) { try { if (k === 'downtown' || k === 'kaduna') window.__game?.ctx.world.ensureFacility(k); } catch (e) { /* ignore */ } }
+
 export function initLobby(settings, missions) {
   renderProfile();
   const wrap = document.getElementById('modes');
@@ -159,9 +162,11 @@ export function initLobby(settings, missions) {
     mp.innerHTML = '<span>MAP</span>' + [['port', 'SPACEPORT'], ['facility', 'FACILITY'], ['ph', 'PORT HARCOURT'], ['abuja', 'ABUJA'], ['station', 'TOKYO STATION'], ['lagos', 'LAGOS'], ['downtown', 'DOWNTOWN'], ['kaduna', 'KADUNA']].map(([id, n]) =>
       `<button data-map="${id}" style="flex:1;padding:9px 6px;border-radius:8px;border:1px solid ${id === cur ? '#a3b955' : 'rgba(255,255,255,.18)'};background:${id === cur ? 'rgba(125,143,60,.28)' : 'rgba(0,0,0,.35)'};color:#eef2e0;font:inherit;letter-spacing:.12em">${n}</button>`).join('');
     wrap.parentNode.insertBefore(mp, wrap);
+    setTimeout(() => warmMap(cur), 1500);
     mp.addEventListener('click', (e) => {
       const b = e.target.closest('[data-map]'); if (!b) return;
       try { localStorage.setItem('ks_map', b.dataset.map); } catch (err) { /* ignore */ }
+      warmMap(b.dataset.map);
       mp.querySelectorAll('[data-map]').forEach((x) => {
         const on = x === b;
         x.style.borderColor = on ? '#a3b955' : 'rgba(255,255,255,.18)';
