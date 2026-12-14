@@ -46,3 +46,6 @@ Draco decoder files in `public/draco/` come from three.js (Apache-2.0).
 ## City buildings (public/models/buildings/*.glb)
 Quaternius "Downtown City MegaKit" (free version), CC0 1.0 — https://quaternius.com. Source mirror used: github.com/tilakpatell/tilakverse-assets.
 Converted to .glb with textures resized to 1024 px WebP; vertex-colour "wear" attribute removed (it only works with the pack's engine shaders).
+
+## Tokyo Station map (src/station.js)
+Inspired by "Kōenji Station" by norio — https://github.com/norio/tokyo-platform (MIT License, Copyright (c) 2026 norio). No code or assets were copied; the map is an original, lightweight rebuild (procedural textures and boxes) so it runs on phones.

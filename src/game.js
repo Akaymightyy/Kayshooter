@@ -90,7 +90,7 @@ export class Game {
   _applyMap(mode) {
     const { world, camera, bodycam } = this.ctx;
     const ch = mode === 'stealth' ? 'village' : (Game.mapChoice() === 'village' ? 'port' : Game.mapChoice());
-    const want = ch === 'facility' || ch === 'ph' || ch === 'village' || ch === 'abuja';
+    const want = ch === 'facility' || ch === 'ph' || ch === 'village' || ch === 'abuja' || ch === 'station';
     world.setFacility(want, want && mode === 'zom', ch);
     camera.far = ch === 'facility' ? 150 : ch === 'ph' || ch === 'village' ? 1000 : 1400;
     camera.updateProjectionMatrix();
@@ -186,7 +186,7 @@ export class Game {
   _night(on) {
     const { world, audio, camera, bodycam } = this.ctx;
     const bc = !!(bodycam && bodycam.on);
-    const abuja = world.facility.on && world.facility.key === 'abuja';
+    const abuja = world.facility.on && (world.facility.key === 'abuja' || world.facility.key === 'station');
     if (!world.facility.on || abuja) world.setZombieNight(on || bc, on ? 'red' : 'blue');
     if (abuja) world.facility.setNight(on || bc);
     audio.horrorBed(on);
