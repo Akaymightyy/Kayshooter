@@ -9,43 +9,136 @@ import { load } from './models.js';
 export const OX = 17000;
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1);
 
-// ---------- hi-res base colours (the kit's original 2048px PNGs) ----------
+// ---------- the kit's ORIGINAL PBR atlases (base colour + normal + ORM) ----------
 // The kit GLBs ship with 1024px webp textures squeezed to 8-19KB, which is what made
-// this map look blurry; these are the real kit atlases, swapped onto the materials at runtime.
+// this map look blurry; the full hi-res set (all three maps) is swapped in at runtime.
 const TEX_BASE = import.meta.env.BASE_URL + 'textures/city/';
+// kit material name -> [baseColour, normal, ORM]
 const MAT_TEX = {
-  MI_Asphalt: 'T_Concrete_Asphalt_BaseColor',
-  MI_RedBrick_Pale: 'T_RedBrick_BaseColor',
-  MI_InteriorWall: 'T_RedBrick_BaseColor',
-  MI_Trim: 'T_Trim_BaseColor',
-  MI_Trim_Dark: 'T_Trim_BaseColor',
-  MI_Trim_Green: 'T_Trim_BaseColor',
-  MI_Trim_MetalConcrete: 'T_MetalConcrete_BaseColor',
-  MI_InteriorFloor: 'T_MarbleFloor_BaseColor',
+  MI_Asphalt: ['T_Concrete_Asphalt_BaseColor', 'T_Concrete_Normal', 'T_Concrete_ORM'],
+  MI_Concrete: ['T_Concrete_BaseColor', 'T_Concrete_Normal', 'T_Concrete_ORM'],
+  MI_RedBrick_Pale: ['T_RedBrick_BaseColor', 'T_RedBrick_Normal', 'T_RedBrick_ORM'],
+  MI_InteriorWall: ['T_RedBrick_BaseColor', 'T_RedBrick_Normal', 'T_RedBrick_ORM'],
+  MI_Trim: ['T_Trim_BaseColor', 'T_Trim_Normal', 'T_Trim_ORM'],
+  MI_Trim_Dark: ['T_Trim_BaseColor', 'T_Trim_Normal', 'T_Trim_ORM'],
+  MI_Trim_Green: ['T_Trim_BaseColor', 'T_Trim_Normal', 'T_Trim_ORM'],
+  MI_Trim_MetalConcrete: ['T_MetalConcrete_BaseColor', 'T_MetalConcrete_Normal', 'T_MetalConcrete_ORM'],
+  MI_InteriorFloor: ['T_MarbleFloor_BaseColor', 'T_MarbleFloor_Normal', 'T_MarbleFloor_ORM'],
+  MI_StreetDecals: ['T_Street_Decals'],
 };
 const texLoader = new THREE.TextureLoader();
 const hiTex = {};
-for (const name of new Set(Object.values(MAT_TEX))) {
-  const tex = texLoader.load(TEX_BASE + name + '.png');
-  tex.flipY = false;                     // GLTF UV convention (embedded maps are flipY=false too)
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 16;
-  hiTex[name] = tex;
-}
-const hiSwap = (m) => {
-  const hi = MAT_TEX[m.name] && hiTex[MAT_TEX[m.name]];
-  if (hi) {
-    const old = m.map;
-    if (old) { // same kit atlas — keep the baked UV transform
-      hi.repeat.copy(old.repeat); hi.offset.copy(old.offset);
-      hi.wrapS = old.wrapS; hi.wrapT = old.wrapT; hi.flipY = old.flipY;
-      if (old.channel !== undefined) hi.channel = old.channel;
+const hiGet = (name, srgb = false) => {
+  if (!hiTex[name]) {
+    const t = texLoader.load(TEX_BASE + name + '.webp');
+    t.flipY = false;                     // GLTF UV convention (embedded maps are flipY=false too)
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    t.anisotropy = 16;
+    hiTex[name] = t;
+  }
+  return hiTex[name];
+};
+for (const set of Object.values(MAT_TEX)) for (let i = 0; i < set.length; i++) hiGet(set[i], i === 0);
+// one Texture instance per (set + baked UV transform) so identical kit materials share VRAM
+const hiClone = (name, old, srgb) => {
+  const key = old ? `${name}|${old.repeat.x.toFixed(3)},${old.repeat.y.toFixed(3)},${old.offset.x.toFixed(3)},${old.offset.y.toFixed(3)},${old.channel ?? 0}` : name;
+  let t = hiTex[key];
+  if (!t) {
+    t = hiGet(name, srgb).clone();
+    t.needsUpdate = true;
+    if (old) { // keep the kit's baked UV transform
+      t.repeat.copy(old.repeat); t.offset.copy(old.offset); t.rotation = old.rotation || 0;
+      t.wrapS = old.wrapS; t.wrapT = old.wrapT; t.flipY = old.flipY;
+      if (old.channel !== undefined) t.channel = old.channel;
     }
-    m.map = hi;
-    m.needsUpdate = true;
+    hiTex[key] = t;
+  }
+  return t;
+};
+const hiSwap = (m, lowEnd = false) => {
+  if (m.userData.hiSwapped) return;
+  m.userData.hiSwapped = true;
+  const set = MAT_TEX[m.name];
+  if (set) {
+    const old = m.map;
+    m.map = hiClone(set[0], old, true);
+    if (set[1] && old && !lowEnd) {       // phones skip the heavy normal/ORM detail
+      const follow = (t) => { t.repeat.copy(old.repeat); t.offset.copy(old.offset); t.rotation = old.rotation || 0; t.wrapS = old.wrapS; t.wrapT = old.wrapT; t.flipY = old.flipY; t.channel = 0; return t; };
+      m.normalMap = follow(hiClone(set[1], old, false)); m.normalScale.set(1, 1);
+      const orm = follow(hiClone(set[2], old, false));
+      m.roughnessMap = orm; m.metalnessMap = orm; m.aoMap = orm; m.aoMapIntensity = 0.7;
+      m.roughness = 1; m.metalness = 1;   // the ORM channels carry the real values
+    }
+  } else if (/glass/i.test(m.name || '')) { // believable windows instead of opaque dark cards
+    m.map = null; m.transparent = true; m.opacity = 0.55; m.roughness = 0.08; m.metalness = 0.7; m.color.set(0x1a2530);
   }
   for (const tk of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap']) if (m[tk]) m[tk].anisotropy = 16;
+};
+
+// ---------- procedural prop textures (crates, barriers, sandbags, metalwork) ----------
+const ptex = (draw, size = 256) => {
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  draw(c.getContext('2d'), size);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+};
+const speckle = (g, s, n, a) => {
+  for (let i = 0; i < n; i++) {
+    g.fillStyle = `rgba(${Math.random() < 0.5 ? '255,255,255' : '0,0,0'},${(Math.random() * a).toFixed(3)})`;
+    g.fillRect(Math.random() * s, Math.random() * s, 1 + Math.random() * 2, 1 + Math.random() * 2);
+  }
+};
+const PTEX = {
+  wood: ptex((g, s) => {
+    g.fillStyle = '#8a6538'; g.fillRect(0, 0, s, s);
+    for (let y = 0; y < s; y += 32) {                       // planks
+      g.fillStyle = `rgba(${60 + Math.random() * 30 | 0},${40 + Math.random() * 20 | 0},18,0.35)`; g.fillRect(0, y, s, 30);
+      g.fillStyle = 'rgba(30,18,8,0.9)'; g.fillRect(0, y + 30, s, 2);
+      g.strokeStyle = 'rgba(70,45,20,0.5)'; g.lineWidth = 1;
+      for (let k = 0; k < 5; k++) { g.beginPath(); const yy = y + 4 + Math.random() * 24; g.moveTo(0, yy); g.bezierCurveTo(s * 0.3, yy + 2, s * 0.7, yy - 2, s, yy + 1); g.stroke(); }
+      g.fillStyle = 'rgba(40,25,12,0.8)'; g.fillRect(Math.random() * s, y + 4, 3, 24);
+    }
+    speckle(g, s, 700, 0.10);
+  }),
+  concrete: ptex((g, s) => {
+    g.fillStyle = '#a8a8a0'; g.fillRect(0, 0, s, s);
+    for (let i = 0; i < 18; i++) {
+      const x = Math.random() * s, y = Math.random() * s, r = 12 + Math.random() * 40;
+      const rg = g.createRadialGradient(x, y, 1, x, y, r);
+      rg.addColorStop(0, `rgba(${Math.random() < 0.5 ? '235,235,230' : '90,90,86'},0.14)`); rg.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = rg; g.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    speckle(g, s, 1600, 0.12);
+    g.strokeStyle = 'rgba(70,70,66,0.55)'; g.lineWidth = 1.5;   // hairline cracks
+    for (let i = 0; i < 4; i++) { g.beginPath(); let x = Math.random() * s, y = Math.random() * s; g.moveTo(x, y); for (let k = 0; k < 5; k++) { x += (Math.random() - 0.5) * 60; y += Math.random() * 40; g.lineTo(x, y); } g.stroke(); }
+  }),
+  sand: ptex((g, s) => {
+    g.fillStyle = '#b5a070'; g.fillRect(0, 0, s, s);
+    g.strokeStyle = 'rgba(120,104,70,0.8)'; g.lineWidth = 2;    // burlap weave
+    for (let i = 0; i < s; i += 10) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, s); g.stroke(); g.beginPath(); g.moveTo(0, i); g.lineTo(s, i); g.stroke(); }
+    speckle(g, s, 1200, 0.14);
+  }),
+  metal: ptex((g, s) => {
+    g.fillStyle = '#3d4a44'; g.fillRect(0, 0, s, s);
+    g.fillStyle = 'rgba(255,255,255,0.10)';                     // brushed streaks
+    for (let i = 0; i < 40; i++) g.fillRect(0, Math.random() * s, s, 1);
+    g.fillStyle = 'rgba(0,0,0,0.25)';                           // ribs
+    for (let x = 20; x < s; x += 52) g.fillRect(x, 0, 6, s);
+    for (let i = 0; i < 10; i++) {                              // rust streaks
+      const x = Math.random() * s, y = s * 0.55 + Math.random() * s * 0.45;
+      g.fillStyle = `rgba(${120 + Math.random() * 40 | 0},${55 + Math.random() * 25 | 0},25,${(0.25 + Math.random() * 0.3).toFixed(2)})`;
+      g.fillRect(x, y, 4 + Math.random() * 14, 10 + Math.random() * 40);
+    }
+    speckle(g, s, 500, 0.10);
+  }),
+  rubber: ptex((g, s) => { g.fillStyle = '#161616'; g.fillRect(0, 0, s, s); speckle(g, s, 900, 0.10); }),
+  paint: ptex((g, s) => {   // white so the material colour tints it; the speckle reads as metallic flake
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, s, s); speckle(g, s, 2200, 0.05);
+    g.fillStyle = 'rgba(255,255,255,0.06)';
+    for (let i = 0; i < 20; i++) g.fillRect(0, Math.random() * s, s, 2 + Math.random() * 3);
+  }),
 };
 
 // footprints of the kit buildings in model space: [minX, maxX, minZ, maxZ, height] (the front faces +Z)
@@ -62,14 +155,27 @@ export function buildDowntown(world, { lowEnd = false } = {}) {
   scene.add(group);
   const r = rng(2026);
   const std = (o) => new THREE.MeshStandardMaterial({ roughness: 0.9, ...o });
+  const withBump = (m, tex, scale = 0.03) => {   // same canvas as a bump map: cheap relief detail
+    const b = tex.clone(); b.needsUpdate = true; b.colorSpace = THREE.NoColorSpace;
+    m.bumpMap = b; m.bumpScale = scale; return m;
+  };
   const MAT = {
-    conc: std({ color: 0xa5a59e }), concDark: std({ color: 0x77776f }), steel: std({ color: 0x4d5257, roughness: 0.5, metalness: 0.6 }),
-    rust: std({ color: 0x7a4a30, roughness: 0.85, metalness: 0.3 }), wood: std({ color: 0x8a6538 }), sand: std({ color: 0xb5a070 }),
-    dumpster: std({ color: 0x2f5a3a, roughness: 0.6, metalness: 0.3 }), glass: std({ color: 0x1b2a33, roughness: 0.1, metalness: 0.6 }),
-    tyre: std({ color: 0x151515 }), yellow: std({ color: 0xd8b52a }),
-    carA: std({ color: 0x8c2f2a, roughness: 0.5, metalness: 0.4 }), carB: std({ color: 0x2c4f7a, roughness: 0.5, metalness: 0.4 }),
-    carC: std({ color: 0xc9c9c2, roughness: 0.5, metalness: 0.4 }), carD: std({ color: 0x2b2b2e, roughness: 0.5, metalness: 0.4 }),
+    conc: withBump(std({ color: 0xa5a59e, map: PTEX.concrete, roughness: 0.92 }), PTEX.concrete, 0.035),
+    concDark: withBump(std({ color: 0x77776f, map: PTEX.concrete, roughness: 0.95 }), PTEX.concrete, 0.04),
+    steel: withBump(std({ color: 0x8b9298, map: PTEX.metal, roughness: 0.4, metalness: 0.75 }), PTEX.metal, 0.02),
+    rust: std({ color: 0x8a5535, map: PTEX.metal, roughness: 0.85, metalness: 0.3 }),
+    wood: withBump(std({ color: 0xb08a58, map: PTEX.wood, roughness: 0.85 }), PTEX.wood, 0.05),
+    sand: withBump(std({ color: 0xcbb98a, map: PTEX.sand, roughness: 0.95 }), PTEX.sand, 0.06),
+    dumpster: withBump(std({ color: 0x2f5a3a, map: PTEX.metal, roughness: 0.6, metalness: 0.35 }), PTEX.metal, 0.03),
+    glass: std({ color: 0x1b2a33, roughness: 0.1, metalness: 0.6 }),
+    tyre: std({ color: 0x1c1c1e, map: PTEX.rubber, roughness: 0.95 }),
+    yellow: std({ color: 0xd8b52a, roughness: 0.7 }),
+    carA: std({ color: 0x8c2f2a, map: PTEX.paint, roughness: 0.32, metalness: 0.55 }),
+    carB: std({ color: 0x2c4f7a, map: PTEX.paint, roughness: 0.32, metalness: 0.55 }),
+    carC: std({ color: 0xc9c9c2, map: PTEX.paint, roughness: 0.32, metalness: 0.55 }),
+    carD: std({ color: 0x2b2b2e, map: PTEX.paint, roughness: 0.32, metalness: 0.55 }),
     lamp: new THREE.MeshStandardMaterial({ color: 0xfff1c8, emissive: 0xfff1c8, emissiveIntensity: 0.1, roughness: 0.4 }),
+    skyline: std({ color: 0x707a88, roughness: 1 }),
   };
   const buckets = new Map();
   const colliders = [], losMeshes = [], pl = [];
@@ -85,29 +191,32 @@ export function buildDowntown(world, { lowEnd = false } = {}) {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial()); m.position.set(x + OX, y, z); m.visible = false; group.add(m); losMeshes.push(m);
   };
 
-  // ---------- ground: textured dirt under everything, a wide dirt skirt far out ----------
-  const dirtTex = texLoader.load(TEX_BASE + 'T_Dirt_BaseColor.png');
-  dirtTex.wrapS = dirtTex.wrapT = THREE.RepeatWrapping; dirtTex.repeat.set(26, 20);
-  dirtTex.colorSpace = THREE.SRGBColorSpace; dirtTex.anisotropy = 16;
-  const dirtFar = texLoader.load(TEX_BASE + 'T_Dirt_BaseColor.png');
-  dirtFar.wrapS = dirtFar.wrapT = THREE.RepeatWrapping; dirtFar.repeat.set(220, 220);
-  dirtFar.colorSpace = THREE.SRGBColorSpace; dirtFar.anisotropy = 4;
-  const gm = new THREE.MeshStandardMaterial({ map: dirtTex, roughness: 1 });
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(220, 170), gm);
+  // ---------- ground: full-PBR concrete plaza under everything, kit-PBR dirt skirt far out ----------
+  const pbrSet = (bc, nrm, orm, rx, rz, tint = 0xffffff, srgbBC = true) => {
+    const map = hiClone(bc, null, srgbBC); map.repeat.set(rx, rz);
+    const n = hiClone(nrm, null, false); n.repeat.set(rx, rz);
+    const o = hiClone(orm, null, false); o.repeat.set(rx, rz);
+    return new THREE.MeshStandardMaterial({ map, normalMap: n, roughnessMap: o, metalnessMap: o, aoMap: o, aoMapIntensity: 0.6, roughness: 1, metalness: 1, color: tint });
+  };
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(220, 170), pbrSet('T_Concrete_BaseColor', 'T_Concrete_Normal', 'T_Concrete_ORM', 44, 34));
   ground.rotation.x = -Math.PI / 2; ground.position.set(OX, -0.2, 0); ground.receiveShadow = true; group.add(ground);
-  const far = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400), new THREE.MeshStandardMaterial({ map: dirtFar, color: 0x9a968c, roughness: 1 }));
+  const far = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400), pbrSet('T_Dirt_BaseColor', 'T_Dirt_Normal', 'T_Dirt_ORM', 220, 220, 0x9a968c));
   far.rotation.x = -Math.PI / 2; far.position.set(OX, -0.3, 0); group.add(far);
   col(0, -0.5, 0, 600, 1, 600);
   losMeshes.push(ground);
+
+  // ---------- distant skyline: matte towers beyond the map walls, fogged into the sky ----------
+  for (let i = 0; i < 34; i++) {
+    const ang = (i / 34) * Math.PI * 2 + (r() - 0.5) * 0.14, rad = 155 + r() * 125;
+    const w2 = 10 + r() * 20, h2 = 24 + r() * 66;
+    vbox(w2, h2, w2, MAT.skyline, Math.cos(ang) * rad, h2 / 2, Math.sin(ang) * rad * 0.72);
+  }
 
   // ---------- road layout (tiles are merged once the kit loads) ----------
   // avenue along X (z = 0), cross street along Z (x = 0); both 4-lane, 18 m wide with sidewalks; centre junction is 18 x 18
   const tiles = [['Street_4WayIntersection', 0, 0, 0]];
   for (let k = 0; k < 14; k++) for (const sx of [-1, 1]) tiles.push(['Street_4Lane', sx * (12 + 6 * k), 0, 0]);
   for (let k = 0; k < 10; k++) for (const sz of [-1, 1]) tiles.push(['Street_4Lane', 0, sz * (12 + 6 * k), Math.PI / 2]);
-  const sidewalkFill = []; // paved plazas behind the front row of every block
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) sidewalkFill.push([sx, sz]);
-
   // ---------- buildings: front row on the avenue, a second row behind a service alley ----------
   const spots = []; // {k, X, Z, yaw}
   const place = (k, X, Z, yaw) => {
@@ -192,7 +301,6 @@ export function buildDowntown(world, { lowEnd = false } = {}) {
   finish();
 
   // ---------- kit: road tiles merged by material, buildings cloned ----------
-  void sidewalkFill;
   load('city/street_kit').then((gltf) => {
     const pieces = {};
     for (const sc of gltf.scenes) for (const c of sc.children) pieces[c.name] = c;
@@ -214,13 +322,10 @@ export function buildDowntown(world, { lowEnd = false } = {}) {
     }
     for (const [mat, geos] of byMat) {
       const m = mat.clone();
-      hiSwap(m);
-      m.roughness = 0.9; m.metalness = 0;
-      // lift the kit's dark tarmac so roads read in daylight — no emissive wash, keep the shading
-      if (/asphalt/i.test(m.name)) { m.color.setScalar(2.0); }
-      else if (/decal/i.test(m.name)) { m.color.setScalar(1.25); }
-      else { m.color.setScalar(1.2); }
-      const isDecal = m.transparent || m.alphaTest > 0 || (m.map && m.map.image && m.map.image.width === 1024 && /decal/i.test(m.name || ''));
+      hiSwap(m, lowEnd);                 // full PBR: hi-res base colour + normal + ORM — no colour washout
+      // the kit's tarmac atlas is very dark: a modest lift so roads read in daylight (shading stays)
+      if (/asphalt/i.test(m.name || '')) m.color.setScalar(1.5);
+      const isDecal = /decal/i.test(m.name || '') || m.transparent || m.alphaTest > 0;
       const merged = mergeGeometries(geos, false);
       for (const g of geos) g.dispose();
       const mesh = new THREE.Mesh(merged, m);
@@ -239,7 +344,7 @@ export function buildDowntown(world, { lowEnd = false } = {}) {
       const c = Math.cos(s.yaw), sn = Math.sin(s.yaw);
       // rotate the model-space centre into place so the footprint centre lands on (X, Z)
       o.position.set(OX + s.X - (f.cx * c + f.cz * sn), 0, s.Z - (-f.cx * sn + f.cz * c));
-      o.traverse((m) => { if (m.isMesh) { m.castShadow = !lowEnd; m.receiveShadow = true; if (m.material) for (const mm of Array.isArray(m.material) ? m.material : [m.material]) hiSwap(mm); } });
+      o.traverse((m) => { if (m.isMesh) { m.castShadow = !lowEnd; m.receiveShadow = true; if (m.material) for (const mm of Array.isArray(m.material) ? m.material : [m.material]) hiSwap(mm, lowEnd); } });
       group.add(o);
     }
   }).catch(() => {});
@@ -342,8 +447,19 @@ export function buildDowntown(world, { lowEnd = false } = {}) {
       MAT.lamp.emissiveIntensity = n ? 2.2 : 0.1;
       pl.forEach((l) => { l.visible = api.on && night; l.intensity = api.on && night ? 26 : 0; });
     },
-    onEnter(w) { w.hemi.intensity = 0.9; },
-    onLeave(w) { w.sun.position.copy(w.sunDir).multiplyScalar(140); w.sun.target.position.set(0, 0, 0); },
+    onEnter(w) {
+      if (!w._day) w.setZombieNight(false);        // snapshot the default day sky before we tint it
+      const u = w.skyDome.material.uniforms;
+      u.top.value.set(0x2e5a8c);                   // steel-blue city sky
+      u.horizon.value.set(0xaebfcf);               // pale urban haze at street level
+      u.cloudCol.value.set(0xf2f0ea);
+      w.scene.fog.color.set(0xa8b6c4); w.scene.fog.density = 0.0021; // haze ties the skyline towers in
+      w.hemi.intensity = 1.55;
+    },
+    onLeave(w) {
+      w.setZombieNight(false);                     // restore the default day sky/fog/lights
+      w.sun.position.copy(w.sunDir).multiplyScalar(140); w.sun.target.position.set(0, 0, 0);
+    },
     forceOpen() {}, pound() {}, kick() {}, onEvent: null, nearestDoor() { return null; },
     update(dt, actors) {
       t += dt;
