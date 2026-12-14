@@ -9,6 +9,45 @@ import { load } from './models.js';
 export const OX = 17000;
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1);
 
+// ---------- hi-res base colours (the kit's original 2048px PNGs) ----------
+// The kit GLBs ship with 1024px webp textures squeezed to 8-19KB, which is what made
+// this map look blurry; these are the real kit atlases, swapped onto the materials at runtime.
+const TEX_BASE = import.meta.env.BASE_URL + 'textures/city/';
+const MAT_TEX = {
+  MI_Asphalt: 'T_Concrete_Asphalt_BaseColor',
+  MI_RedBrick_Pale: 'T_RedBrick_BaseColor',
+  MI_InteriorWall: 'T_RedBrick_BaseColor',
+  MI_Trim: 'T_Trim_BaseColor',
+  MI_Trim_Dark: 'T_Trim_BaseColor',
+  MI_Trim_Green: 'T_Trim_BaseColor',
+  MI_Trim_MetalConcrete: 'T_MetalConcrete_BaseColor',
+  MI_InteriorFloor: 'T_MarbleFloor_BaseColor',
+};
+const texLoader = new THREE.TextureLoader();
+const hiTex = {};
+for (const name of new Set(Object.values(MAT_TEX))) {
+  const tex = texLoader.load(TEX_BASE + name + '.png');
+  tex.flipY = false;                     // GLTF UV convention (embedded maps are flipY=false too)
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 16;
+  hiTex[name] = tex;
+}
+const hiSwap = (m) => {
+  const hi = MAT_TEX[m.name] && hiTex[MAT_TEX[m.name]];
+  if (hi) {
+    const old = m.map;
+    if (old) { // same kit atlas — keep the baked UV transform
+      hi.repeat.copy(old.repeat); hi.offset.copy(old.offset);
+      hi.wrapS = old.wrapS; hi.wrapT = old.wrapT; hi.flipY = old.flipY;
+      if (old.channel !== undefined) hi.channel = old.channel;
+    }
+    m.map = hi;
+    m.needsUpdate = true;
+  }
+  for (const tk of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap']) if (m[tk]) m[tk].anisotropy = 16;
+};
+
 // footprints of the kit buildings in model space: [minX, maxX, minZ, maxZ, height] (the front faces +Z)
 const BLD = {
   S: { file: 'buildings/Building_Small_1', b: [-7.2, 5.2, -12.2, 2.3, 17] },
@@ -46,11 +85,17 @@ export function buildDowntown(world, { lowEnd = false } = {}) {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial()); m.position.set(x + OX, y, z); m.visible = false; group.add(m); losMeshes.push(m);
   };
 
-  // ---------- ground: dark ground under everything, a flat dirt skirt far out ----------
-  const gm = new THREE.MeshStandardMaterial({ color: 0x3b3d40, roughness: 1 });
+  // ---------- ground: textured dirt under everything, a wide dirt skirt far out ----------
+  const dirtTex = texLoader.load(TEX_BASE + 'T_Dirt_BaseColor.png');
+  dirtTex.wrapS = dirtTex.wrapT = THREE.RepeatWrapping; dirtTex.repeat.set(26, 20);
+  dirtTex.colorSpace = THREE.SRGBColorSpace; dirtTex.anisotropy = 16;
+  const dirtFar = texLoader.load(TEX_BASE + 'T_Dirt_BaseColor.png');
+  dirtFar.wrapS = dirtFar.wrapT = THREE.RepeatWrapping; dirtFar.repeat.set(220, 220);
+  dirtFar.colorSpace = THREE.SRGBColorSpace; dirtFar.anisotropy = 4;
+  const gm = new THREE.MeshStandardMaterial({ map: dirtTex, roughness: 1 });
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(220, 170), gm);
   ground.rotation.x = -Math.PI / 2; ground.position.set(OX, -0.2, 0); ground.receiveShadow = true; group.add(ground);
-  const far = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400), new THREE.MeshStandardMaterial({ color: 0x4a4c48, roughness: 1 }));
+  const far = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400), new THREE.MeshStandardMaterial({ map: dirtFar, color: 0x9a968c, roughness: 1 }));
   far.rotation.x = -Math.PI / 2; far.position.set(OX, -0.3, 0); group.add(far);
   col(0, -0.5, 0, 600, 1, 600);
   losMeshes.push(ground);
@@ -169,9 +214,12 @@ export function buildDowntown(world, { lowEnd = false } = {}) {
     }
     for (const [mat, geos] of byMat) {
       const m = mat.clone();
+      hiSwap(m);
       m.roughness = 0.9; m.metalness = 0;
-      // the kit's tarmac texture is very dark: lift it so roads read in daylight
-      if (/asphalt/i.test(m.name)) { m.color.setScalar(3); m.emissive.setScalar(0.5); m.emissiveMap = m.map; } else if (/decal/i.test(m.name)) { m.color.setScalar(1.5); m.emissive.setScalar(0.4); m.emissiveMap = m.map; } else { m.color.setScalar(1.35); m.emissive.setScalar(0.12); m.emissiveMap = m.map; }
+      // lift the kit's dark tarmac so roads read in daylight — no emissive wash, keep the shading
+      if (/asphalt/i.test(m.name)) { m.color.setScalar(2.0); }
+      else if (/decal/i.test(m.name)) { m.color.setScalar(1.25); }
+      else { m.color.setScalar(1.2); }
       const isDecal = m.transparent || m.alphaTest > 0 || (m.map && m.map.image && m.map.image.width === 1024 && /decal/i.test(m.name || ''));
       const merged = mergeGeometries(geos, false);
       for (const g of geos) g.dispose();
@@ -191,7 +239,7 @@ export function buildDowntown(world, { lowEnd = false } = {}) {
       const c = Math.cos(s.yaw), sn = Math.sin(s.yaw);
       // rotate the model-space centre into place so the footprint centre lands on (X, Z)
       o.position.set(OX + s.X - (f.cx * c + f.cz * sn), 0, s.Z - (-f.cx * sn + f.cz * c));
-      o.traverse((m) => { if (m.isMesh) { m.castShadow = !lowEnd; m.receiveShadow = true; } });
+      o.traverse((m) => { if (m.isMesh) { m.castShadow = !lowEnd; m.receiveShadow = true; if (m.material) for (const mm of Array.isArray(m.material) ? m.material : [m.material]) hiSwap(mm); } });
       group.add(o);
     }
   }).catch(() => {});
