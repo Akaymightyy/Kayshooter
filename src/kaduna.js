@@ -393,9 +393,11 @@ export function buildKaduna(world, { lowEnd = false } = {}) {
     colliders, losMeshes, pl, OX, H: 30, isKaduna: true,
     set(on) { api.on = on; group.visible = on; pl.forEach((l) => { l.visible = on && night; l.intensity = on && night ? 26 : 0; }); },
     dayLook() {
-      const w = world;
-      w.hemi.intensity = 1.5; w.sun.intensity = Math.max(w.sun.intensity, 2.6); w.sun.color.set(0xfff0d2);
-      w.scene.fog.color.set(0xd8d2c4); w.scene.fog.density = 0.0065; w.scene.environmentIntensity = 1.0;
+      // moody overcast haze (grey-blue fog, softer cool sun) instead of hot clear daylight
+      const w = world; if (!w._day) w.setZombieNight(false);
+      w.hemi.intensity = 1.45; w.sun.intensity = Math.max(w.sun.intensity, 2.1); w.sun.color.set(0xe9eef2);
+      w.scene.fog.color.set(0x9fa8b0); w.scene.fog.density = 0.0085; w.scene.environmentIntensity = 0.95;
+      const u = w.skyDome.material.uniforms; u.top.value.set(0x7f8d9b); u.horizon.value.set(0xb6bec5);
     },
     setNight(n) {
       night = !!n;

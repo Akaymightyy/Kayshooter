@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { load } from './models.js';
 import { loadWrecks, placeWreck, makeSmoke } from './wrecks.js';
+import { sandbagWall, barricade, pole, cables } from './streetprops.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ivyMaterials, grassTexture, crackTexture, rubblePile } from './overgrown.js';
 
@@ -22,7 +23,7 @@ export const DRESS = {
   abuja: { b: [-77, 77, -61, 61], gap: 0, kinds: '', cars: 8, props: 1, trees: 'GMQ', bust: 2 }, // already ringed by its own towers
   station: { noOver: true, b: [-62, 62, -42, 42], gap: 8, kinds: 'SML', cars: 7, props: 1, trees: 'GM' },
   lagos: { b: [-70, 70, -45, 33], gap: 8, kinds: 'SML', cars: 7, props: 1, trees: 'QG', bust: 2 },
-  kaduna: { noOver: true, b: [-110, 110, -82, 82], gap: 0, kinds: '', cars: 0, props: 1.2, trees: 'QG' },
+  kaduna: { noOver: true, poleRow: -8.7, poleX: [-96, 96], b: [-110, 110, -82, 82], gap: 0, kinds: '', cars: 0, props: 1.2, trees: 'QG' },
 };
 
 export function dress(world, f, key, { lowEnd = false } = {}) {
@@ -110,8 +111,10 @@ export function dress(world, f, key, { lowEnd = false } = {}) {
     plan.push({ file: 'props/ph_ammobox', scale: 3.4, n: want(0.25), rad: 1.1, col: [0.8, 0.6, 0.45], rot: true, stack: true });
     plan.push({ file: 'props/ph_lantern', scale: 2.2, n: want(0.15), rad: 0.6, col: null, onFloor: true });
     if (cfg.bust) plan.push({ file: 'props/ph_bust', scale: 2.4, n: cfg.bust, rad: 1.6, col: [0.8, 1.7, 0.8], plinth: true });
+    plan.push({ file: null, n: want(0.22), rad: 2.4, col: [3.4, 0.6, 0.45], rot: true, kind: 'bags' });
+    plan.push({ file: null, n: Math.max(1, Math.min(2, want(0.1))), rad: 3, col: [3.4, 2.1, 0.9], rot: true, kind: 'barricade' });
     if (cfg.cannon) plan.push({ file: 'props/ph_cannon', scale: 1.6, n: cfg.cannon, rad: 2.6, col: [1.9, 1.3, 3.3], rot: true });
-    const gl = await Promise.all(plan.map((p) => load(p.file).then((g) => g.scene, () => null)));
+    const gl = await Promise.all(plan.map((p) => (p.file ? load(p.file).then((g) => g.scene, () => null) : Promise.resolve(true))));
     const stone = new THREE.MeshStandardMaterial({ color: 0x8a8782, roughness: 0.9 });
     const placeCol = (x, z, y, cw, ch, cd, ry) => {
       const c = Math.cos(ry), sn = Math.sin(ry);
@@ -131,7 +134,11 @@ export function dress(world, f, key, { lowEnd = false } = {}) {
           o.traverse((mm) => { if (mm.isMesh) { mm.castShadow = !lowEnd && !p.tree; mm.receiveShadow = true; } });
           group.add(o); return o;
         };
-        if (p.cluster) {
+        if (p.kind === 'bags') {
+          group.add(sandbagWall(x, z, ry, OX, 2.6 + r() * 1.4, 2 + Math.floor(r() * 2), 40 + placed, !lowEnd)); placeCol(x, z, 0.32, 3.4, 0.65, 0.5, ry);
+        } else if (p.kind === 'barricade') {
+          group.add(barricade(x, z, ry, OX, 70 + placed)); placeCol(x, z, 0.9, 3.5, 1.8, 0.9, ry);
+        } else if (p.cluster) {
           for (let i = 0; i < p.cluster; i++) { const a = i * 2.1 + r(), d = i ? 0.62 : 0; put(Math.cos(a) * d, Math.sin(a) * d); }
           placeCol(x, z, 0.44, 1.7, 0.88, 1.7, 0);
         } else if (p.stack) {
@@ -182,6 +189,16 @@ export function dress(world, f, key, { lowEnd = false } = {}) {
     }
     for (const [list, mat] of [[gc, cm], [gb, bm]]) if (list.length) { const m = new THREE.Mesh(mergeGeometries(list), mat); m.castShadow = !lowEnd; m.receiveShadow = true; group.add(m); }
   })().catch((e) => console.warn('overgrowth failed', e)));
+
+  // ---------- power lines: leaning poles with sagging cables (one span has snapped and droops low) ----------
+  {
+    const zr = cfg.poleRow ?? (z0 + 4), [px0, px1] = cfg.poleX || [x0 + 12, x1 - 12], list = [];
+    for (let x = px0; x <= px1; x += 26 + r() * 8) {
+      if (!free(x, zr, 0.8)) continue;
+      const p = pole(x, zr, (r() - 0.5) * 0.12, OX, list.length % 2 === 0); group.add(p); list.push(p);
+    }
+    list.forEach((p, i) => { if (i) group.add(cables(list[i - 1], p, 0.8 + r() * 0.5, i === 2 ? 1.7 : 0)); });
+  }
 
   const orig = f.update;
   f.update = (dt, a) => { if (orig) orig.call(f, dt, a); for (const s of smokes) s.userData.update(dt); };
