@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rng, boxGeo } from './ph.js';
 import { load } from './models.js';
+import { loadWrecks, placeWreck, makeSmoke } from './wrecks.js';
 
 export const OX = 20000;
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1);
@@ -93,11 +94,13 @@ export function buildKaduna(world, { lowEnd = false } = {}) {
   for (const [x, z, w, d] of [[-116, 0, 2, 180], [116, 0, 2, 180], [0, -90, 240, 2], [0, 90, 240, 2]]) col(x, 6, z, w, 12, d);
 
   // ---------- cover in the street ----------
+  const carSpots = [];
   const car = (x, z, ry, mat) => {
-    solid(4.4, 0.7, 1.9, mat, x, 0.65, z, ry);                       // body
     const c = Math.cos(ry), s = Math.sin(ry);
-    vbox(2.2, 0.6, 1.7, MAT.glass, x - 0.1 * c, 1.25, z + 0.1 * s, ry); // cabin
-    for (const [ax, az] of [[1.4, 0.9], [1.4, -0.9], [-1.4, 0.9], [-1.4, -0.9]]) vbox(0.7, 0.7, 0.3, MAT.tyre, x + ax * c + az * s, 0.35, z - ax * s + az * c, ry);
+    // collider only; the burnt 3D car (from the KSR game) is added when it has loaded, boxes are the fallback
+    const w = 4.4, d = 1.9;
+    col(x, 0.65, z, Math.abs(w * c) + Math.abs(d * s), 0.7, Math.abs(w * s) + Math.abs(d * c));
+    carSpots.push({ x, z, ry, mat });
   };
   const barrier = (x, z, ry) => { solid(3, 0.9, 0.6, MAT.conc, x, 0.45, z, ry); vbox(3, 0.12, 0.62, MAT.yellow, x, 0.95, z, ry); };
   const sandbags = (x, z, ry) => { solid(3.2, 1.1, 1.0, MAT.sand, x, 0.55, z, ry); };
@@ -204,8 +207,22 @@ export function buildKaduna(world, { lowEnd = false } = {}) {
     }
   }).catch(() => {});
 
+  const smokes = [];
+  const pCars = loadWrecks().then((list) => {
+    carSpots.forEach((c, i) => {
+      const flip = i % 7 === 3;
+      const w = placeWreck(list, i, OX + c.x, c.z, c.ry, { flip, lean: (i % 2 ? 1 : -1) * 0.04 });
+      group.add(w);
+      if (i % 3 === 0 && !lowEnd) { const sm = makeSmoke(OX + c.x, c.z, 1); group.add(sm); smokes.push(sm); }
+    });
+  }).catch(() => {
+    // fallback: simple box cars
+    const add = (w, h, d, mat, x, y, z, ry) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(OX + x, y, z); m.rotation.y = ry; group.add(m); };
+    for (const { x, z, ry, mat } of carSpots) { add(4.4, 0.7, 1.9, mat, x, 0.65, z, ry); add(2.2, 0.6, 1.7, MAT.glass, x, 1.25, z, ry); }
+  });
+
   // resolves once every model (and hi-res texture) is in, so the map is shown complete instead of popping in
-  const ready = Promise.allSettled([pKit, pBld, ...(typeof hiWait !== 'undefined' ? hiWait : [])]).then(() => { api.pending = false; });
+  const ready = Promise.allSettled([pKit, pBld, pCars, ...(typeof hiWait !== 'undefined' ? hiWait : [])]).then(() => { api.pending = false; });
 
   // ---------- spawns ----------
   const W = (x, z, y = 0) => [x + OX, y, z];
@@ -311,6 +328,7 @@ export function buildKaduna(world, { lowEnd = false } = {}) {
     forceOpen() {}, pound() {}, kick() {}, onEvent: null, nearestDoor() { return null; },
     update(dt, actors) {
       t += dt;
+      for (const sm of smokes) sm.userData.update(dt);
       if (night) for (let i = 0; i < pl.length; i++) pl[i].intensity = 26 * (0.92 + 0.08 * Math.sin(t * 6 + i * 2.1));
       const p = actors && actors[0];
       if (p) {
