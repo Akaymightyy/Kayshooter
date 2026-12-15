@@ -271,17 +271,6 @@ export function buildStation(world, { lowEnd = false } = {}) {
   for (let i = 0; i < 26; i++) { const x = -56 + r() * 112, z = (r() < 0.5 ? -1 : 1) * (14 + r() * 24); if (z < -24 && x > -36 && x < 8) continue; const g = new THREE.IcosahedronGeometry(0.7 + r() * 0.9, 1); g.scale(1, 0.75, 1); addGeo(g, MAT.leaf, x, 0.5, z); }
   for (let i = 0; i < 14; i++) { const x = -54 + r() * 108, z = (r() < 0.5 ? -1 : 1) * (14 + r() * 16); if (z < -24 && x > -36 && x < 8) continue; solid(1.2 + r() * 1.6, 0.8 + r() * 0.8, 1.2 + r() * 1.4, MAT.concDark, x, 0.5, z, 3); } // rubble cover
   for (let i = 0; i < 6; i++) { const x = -50 + r() * 100, z = (r() < 0.5 ? -1 : 1) * (15 + r() * 10); solid(2.2, 0.55, 0.8, MAT.rust, x, 0.3, z); } // dead benches / crates
-  // grass tufts everywhere (crossed quads, alpha tested)
-  const tuft = [];
-  const tuftN = lowEnd ? 260 : 520;
-  for (let i = 0; i < tuftN; i++) {
-    let x = -58 + r() * 116, z = -38 + r() * 76;
-    const onPlatform = Math.abs(z) < 5.4 && !(Math.abs(z) < 0.3);
-    if (!onPlatform && z > 5.6 && z < 12) continue;       // flooded track
-    if (z > -10.5 && z < -5.4) continue;                   // under the train
-    const y = onPlatform ? PL : 0, s = 0.7 + r() * 0.9;
-    for (const a of [0, Math.PI / 2]) { const q = new THREE.PlaneGeometry(1.1 * s, 0.9 * s); q.translate(0, 0.45 * s, 0); addGeo(q, MAT.tuft, x, y, z, a + r() * 1.5); }
-  }
   for (let i = 0; i < 60; i++) { // reeds standing in the flooded track
     const x = -58 + r() * 116, z = 6 + r() * 5.6, s = 1.2 + r() * 0.8;
     for (const a of [0, 1.57]) { const q = new THREE.PlaneGeometry(1.0, 1.0 * s); q.translate(0, 0.5 * s, 0); addGeo(q, MAT.tuft, x, 0.17, z, a + r()); }

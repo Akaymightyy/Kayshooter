@@ -5,7 +5,7 @@ import { load } from './models.js';
 import { loadWrecks, placeWreck, makeSmoke } from './wrecks.js';
 import { sandbagWall, barricade, pole, cables } from './streetprops.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { ivyMaterials, grassTexture, crackTexture, rubblePile } from './overgrown.js';
+import { ivyMaterials, crackTexture } from './overgrown.js';
 
 // footprints in model space: [minX, maxX, minZ, maxZ, height]; the building front faces +Z
 const BLD = {
@@ -18,11 +18,11 @@ const rng = (seed) => { let s = seed >>> 0; return () => ((s = (s * 1664525 + 10
 
 // per map: play-area bounds (relative to the map origin), where to put the building ring, and how many wrecks
 export const DRESS = {
-  village: { b: [-65, 65, -53, 53], gap: 5, kinds: 'SM', cars: 6, props: 1, trees: 'GM', cannon: 1 },
-  ph: { b: [-72, 72, -46, 46], gap: 6, kinds: 'SML', cars: 7, props: 1, trees: '' },
-  abuja: { b: [-77, 77, -61, 61], gap: 0, kinds: '', cars: 8, props: 1, trees: 'GMQ', bust: 2 }, // already ringed by its own towers
-  station: { noOver: true, b: [-62, 62, -42, 42], gap: 8, kinds: 'SML', cars: 7, props: 1, trees: 'GM' },
-  lagos: { b: [-70, 70, -45, 33], gap: 8, kinds: 'SML', cars: 7, props: 1, trees: 'QG', bust: 2 },
+  village: { b: [-65, 65, -53, 53], gap: 5, kinds: 'SM', cars: 6, props: 1, trees: 'GM', roads: [{ ax: 'x', at: 0, from: -46, to: 46, side: 4.9, avoid: 9 }, { ax: 'z', at: 0, from: -44, to: 44, side: 4.9, avoid: 9 }] },
+  ph: { b: [-72, 72, -46, 46], gap: 6, kinds: 'SML', cars: 6, props: 1, trees: '', roads: [{ ax: 'x', at: 0, from: -48, to: 48, side: 6.2 }] },
+  abuja: { b: [-77, 77, -61, 61], gap: 0, kinds: '', cars: 6, props: 1, trees: 'GMQ', roads: [{ ax: 'x', at: 0, from: 26, to: 62, side: 6.6 }, { ax: 'x', at: 0, from: -62, to: -26, side: 6.6 }, { ax: 'z', at: 0, from: 26, to: 46, side: 6.6 }, { ax: 'z', at: 0, from: -46, to: -26, side: 6.6 }] }, // already ringed by its own towers
+  station: { noOver: true, b: [-62, 62, -42, 42], gap: 8, kinds: 'SML', cars: 5, props: 1, trees: 'GM' },
+  lagos: { b: [-70, 70, -45, 33], gap: 8, kinds: 'SML', cars: 6, props: 1, trees: 'QG', roads: [{ ax: 'x', at: 0, from: -58, to: 58, side: 9.2 }] },
   kaduna: { noOver: true, poleRow: -8.7, poleX: [-96, 96], b: [-110, 110, -82, 82], gap: 0, kinds: '', cars: 0, props: 1.2, trees: 'QG' },
 };
 
@@ -80,10 +80,33 @@ export function dress(world, f, key, { lowEnd = false } = {}) {
   const nearSpawn = (x, z) => pts.some((p) => Math.hypot(p[0] - OX - x, p[2] - z) < 7);
   const taken = []; // [x, z, radius] of everything already placed
   const spots2 = [];
-  for (let tries = 0; tries < 600 && spots2.length < cfg.cars; tries++) {
-    const x = x0 + 10 + r() * (x1 - x0 - 20), z = z0 + 10 + r() * (z1 - z0 - 20), ry = r() * Math.PI * 2;
+  const fits = (x, z, ry) => {
     const hx = Math.abs(2.4 * Math.cos(ry)) + Math.abs(1.1 * Math.sin(ry)) + 2, hz = Math.abs(2.4 * Math.sin(ry)) + Math.abs(1.1 * Math.cos(ry)) + 2;
-    if (!free(x, z, Math.max(hx, hz) + 1.2) || nearSpawn(x, z)) continue;
+    return !(!free(x, z, Math.max(hx, hz) + 1.2) || nearSpawn(x, z));
+  };
+  if (cfg.roads) {
+    // parked along the curbs: even spacing down each corridor, alternating sides, aligned with the road
+    const slots = [];
+    for (const rd of cfg.roads) {
+      const n = Math.max(2, Math.round((rd.to - rd.from) / 16));
+      for (let i = 0; i < n; i++) {
+        const t = rd.from + ((rd.to - rd.from) * (i + 0.5)) / n + (r() - 0.5) * 3;
+        if (rd.avoid && Math.abs(t) < rd.avoid) continue;
+        const off = rd.side + (r() - 0.5) * 1.2, sg = r() < 0.5 ? 1 : -1;
+        if (rd.ax === 'x') slots.push({ x: t, z: rd.at + sg * off, ry: (r() < 0.5 ? 0 : Math.PI) + (r() - 0.5) * 0.07 });
+        else slots.push({ x: rd.at + sg * off, z: t, ry: (r() < 0.5 ? 1 : -1) * Math.PI / 2 + (r() - 0.5) * 0.07 });
+      }
+    }
+    for (let i = slots.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [slots[i], slots[j]] = [slots[j], slots[i]]; }
+    for (const s of slots) {
+      if (spots2.length >= cfg.cars) break;
+      if (!fits(s.x, s.z, s.ry) || spots2.some((q) => Math.hypot(q.x - s.x, q.z - s.z) < 11)) continue;
+      spots2.push(s); taken.push([s.x, s.z, 4]);
+    }
+  }
+  for (let tries = 0; !cfg.roads && tries < 600 && spots2.length < cfg.cars; tries++) {
+    const x = x0 + 10 + r() * (x1 - x0 - 20), z = z0 + 10 + r() * (z1 - z0 - 20), ry = r() * Math.PI * 2;
+    if (!fits(x, z, ry)) continue;
     if (spots2.some((q) => Math.hypot(q.x - x, q.z - z) < 14)) continue;
     spots2.push({ x, z, ry }); taken.push([x, z, 4]);
   }
@@ -109,11 +132,8 @@ export function dress(world, f, key, { lowEnd = false } = {}) {
     plan.push({ file: 'props/ph_wall', scale: 1, n: want(0.2), rad: 2.4, col: [4.05, 2.0, 0.35], rot: true });
     plan.push({ file: 'props/ph_barrel', scale: 1, n: want(0.3), rad: 1.2, col: [0.58, 0.88, 0.58], cluster: 3 });
     plan.push({ file: 'props/ph_ammobox', scale: 3.4, n: want(0.25), rad: 1.1, col: [0.8, 0.6, 0.45], rot: true, stack: true });
-    plan.push({ file: 'props/ph_lantern', scale: 2.2, n: want(0.15), rad: 0.6, col: null, onFloor: true });
-    if (cfg.bust) plan.push({ file: 'props/ph_bust', scale: 2.4, n: cfg.bust, rad: 1.6, col: [0.8, 1.7, 0.8], plinth: true });
     plan.push({ file: null, n: want(0.22), rad: 2.4, col: [3.4, 0.6, 0.45], rot: true, kind: 'bags' });
     plan.push({ file: null, n: Math.max(1, Math.min(2, want(0.1))), rad: 3, col: [3.4, 2.1, 0.9], rot: true, kind: 'barricade' });
-    if (cfg.cannon) plan.push({ file: 'props/ph_cannon', scale: 1.6, n: cfg.cannon, rad: 2.6, col: [1.9, 1.3, 3.3], rot: true });
     const gl = await Promise.all(plan.map((p) => (p.file ? load(p.file).then((g) => g.scene, () => null) : Promise.resolve(true))));
     const stone = new THREE.MeshStandardMaterial({ color: 0x8a8782, roughness: 0.9 });
     const placeCol = (x, z, y, cw, ch, cd, ry) => {
@@ -125,7 +145,13 @@ export function dress(world, f, key, { lowEnd = false } = {}) {
       const src = gl[pi]; if (!src) return;
       let placed = 0;
       for (let tries = 0; tries < 500 && placed < p.n; tries++) {
-        const x = x0 + 6 + r() * (x1 - x0 - 12), z = z0 + 6 + r() * (z1 - z0 - 12), ry = p.rot ? r() * Math.PI * 2 : r() * 6.28;
+        // trees belong on the perimeter strips (by the building fronts), not in the middle of the road
+        let x, z;
+        if (p.tree) {
+          if (r() < 0.5) { x = x0 + 4 + r() * (x1 - x0 - 8); z = (r() < 0.5 ? z0 + 3 : z1 - 3) + (r() - 0.5) * 5; }
+          else { z = z0 + 4 + r() * (z1 - z0 - 8); x = (r() < 0.5 ? x0 + 3 : x1 - 3) + (r() - 0.5) * 5; }
+        } else { x = x0 + 6 + r() * (x1 - x0 - 12); z = z0 + 6 + r() * (z1 - z0 - 12); }
+        const ry = p.rot ? r() * Math.PI * 2 : r() * 6.28;
         const m = p.rad + 0.8;
         if (!free(x, z, m) || nearSpawn(x, z) || taken.some((q) => Math.hypot(q[0] - x, q[1] - z) < q[2] + p.rad)) continue;
         taken.push([x, z, p.rad]); placed++;
@@ -154,40 +180,16 @@ export function dress(world, f, key, { lowEnd = false } = {}) {
     });
   })().catch((e) => console.warn('props failed', e)));
 
-  // ---------- overgrowth: grass tufts, cracked/dirty ground decals, rubble piles ----------
+  // ---------- aged ground: a few cracked/dirty asphalt decals (no grass, no debris piles) ----------
   const pO = (cfg.noOver ? Promise.resolve() : (async () => {
     const rr = rng(31 + key.length * 11), W = x1 - x0, D = z1 - z0, area = W * D;
-    const gmat = new THREE.MeshStandardMaterial({ map: grassTexture(), alphaTest: 0.45, roughness: 1, side: THREE.DoubleSide });
-    const q1 = new THREE.PlaneGeometry(1.1, 0.9); q1.translate(0, 0.45, 0);
-    const q2 = q1.clone(); q2.rotateY(Math.PI / 2);
-    const N = Math.min(lowEnd ? 350 : 800, Math.round(area / 16)), gi = new THREE.InstancedMesh(mergeGeometries([q1, q2]), gmat, N);
-    const mt = new THREE.Matrix4(), qq = new THREE.Quaternion(), pp = new THREE.Vector3(), sc = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
-    let n = 0;
-    for (let t = 0; t < N * 8 && n < N; t++) {
-      const x = x0 + 3 + rr() * (W - 6), z = z0 + 3 + rr() * (D - 6);
-      if (!free(x, z, 0.4) || nearSpawn(x, z)) continue;
-      const k = 0.42 + rr() * 0.5;
-      qq.setFromAxisAngle(up, rr() * 6.28); sc.set(k, k * (0.7 + rr() * 0.6), k);
-      mt.compose(pp.set(OX + x, 0.02, z), qq, sc); gi.setMatrixAt(n++, mt);
-    }
-    gi.count = n; gi.instanceMatrix.needsUpdate = true; gi.receiveShadow = true; group.add(gi);
     const decals = [crackTexture(11), crackTexture(23), crackTexture(37)];
     const dg = new THREE.PlaneGeometry(8, 8); dg.rotateX(-Math.PI / 2);
-    const nd = Math.min(lowEnd ? 10 : 28, Math.round(area / 380));
+    const nd = Math.min(lowEnd ? 6 : 14, Math.round(area / 900));
     for (let i = 0; i < nd; i++) {
       const m = new THREE.MeshStandardMaterial({ map: decals[i % 3], transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -3 });
       const d = new THREE.Mesh(dg, m); d.position.set(OX + x0 + 6 + rr() * (W - 12), 0.04, z0 + 6 + rr() * (D - 12)); d.rotation.y = rr() * 6.28; d.scale.setScalar(0.8 + rr() * 0.9); d.renderOrder = 2; d.receiveShadow = true; group.add(d);
     }
-    const cm = new THREE.MeshStandardMaterial({ color: 0x77746d, roughness: 0.95 }), bm = new THREE.MeshStandardMaterial({ color: 0x6a4538, roughness: 0.95 });
-    const gc = [], gb = [];
-    for (let i = 0, placed = 0; i < 400 && placed < (lowEnd ? 5 : 11); i++) {
-      const x = x0 + 8 + rr() * (W - 16), z = z0 + 8 + rr() * (D - 16);
-      if (!free(x, z, 2.2) || nearSpawn(x, z)) continue;
-      placed++;
-      const pile = rubblePile(700 + i, null, 0.8 + rr() * 0.9), m4 = new THREE.Matrix4().makeTranslation(OX + x, -0.03, z);
-      for (const g of pile.geos) { g.applyMatrix4(m4); (rr() < 0.22 ? gb : gc).push(g); }
-    }
-    for (const [list, mat] of [[gc, cm], [gb, bm]]) if (list.length) { const m = new THREE.Mesh(mergeGeometries(list), mat); m.castShadow = !lowEnd; m.receiveShadow = true; group.add(m); }
   })().catch((e) => console.warn('overgrowth failed', e)));
 
   // ---------- power lines: leaning poles with sagging cables (one span has snapped and droops low) ----------

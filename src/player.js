@@ -178,9 +178,9 @@ export class Player {
     // grip anchors on THIS weapon (gun space: centred, muzzle -Z)
     const fam = w.id === 'pistol' ? 'pistol' : w.rocket ? 'rocket' : 'rifle';
     const grip = {
-      rifle: { R: [0.006, -size.y * 0.34, half * 0.35], L: [0.05, -size.y * 0.14, -half * 0.26] },
+      rifle: { R: [0.006, -size.y * 0.34, half * 0.35], L: [0.012, -size.y * 0.18, -half * 0.64] },
       pistol: { R: [0, -size.y * 0.3, half * 0.05], L: [0, -size.y * 0.16, -half * 0.1] },
-      rocket: { R: [0, -size.y * 0.3, half * 0.55], L: [0.04, -size.y * 0.34, -half * 0.42] },
+      rocket: { R: [0, -size.y * 0.3, half * 0.55], L: [0.03, -size.y * 0.3, -half * 0.55] },
     }[fam];
     this.gripR = grip.R; this.gripL = grip.L;
     this.oneHanded = fam === 'pistol';

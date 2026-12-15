@@ -6,7 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rng, boxGeo } from './ph.js';
 import { load } from './models.js';
 import { loadWrecks, placeWreck, makeSmoke } from './wrecks.js';
-import { ivyMaterials, grassTexture, crackTexture, rubblePile } from './overgrown.js';
+import { ivyMaterials, crackTexture } from './overgrown.js';
 
 export const OX = 20000;
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1);
@@ -249,50 +249,16 @@ export function buildKaduna(world, { lowEnd = false } = {}) {
       group.add(o);
       col(x, 1.5, z, 0.7, 3, 0.7);
     });
-    // grass tufts along sidewalks, road edges and building bases
-    const gtex = grassTexture();
-    const gmat = new THREE.MeshStandardMaterial({ map: gtex, alphaTest: 0.45, roughness: 1, side: THREE.DoubleSide });
-    const q1 = new THREE.PlaneGeometry(1.1, 0.9); q1.translate(0, 0.45, 0);
-    const q2 = q1.clone(); q2.rotateY(Math.PI / 2);
-    const gg = mergeGeometries([q1, q2]);
-    const N = lowEnd ? 450 : 1100, gi = new THREE.InstancedMesh(gg, gmat, N);
-    const mt = new THREE.Matrix4(), qq = new THREE.Quaternion(), pp = new THREE.Vector3(), ss = new THREE.Vector3();
-    let n = 0;
-    for (let tries = 0; tries < N * 8 && n < N; tries++) {
-      const alongX = rr() < 0.6;
-      let x, z;
-      if (alongX) { x = (rr() - 0.5) * 210; z = (rr() < 0.5 ? -1 : 1) * (4.6 + rr() * 5.4); } else { z = (rr() - 0.5) * 160; x = (rr() < 0.5 ? -1 : 1) * (4.6 + rr() * 5.4); }
-      if (Math.abs(z) < 9.5 && Math.abs(x) < 9.5 && rr() < 0.8) continue; // keep the junction mostly clear
-      if (!freeAt(x, z, 0.3)) continue;
-      const k = 0.42 + rr() * 0.5;
-      qq.setFromAxisAngle(pp.set(0, 1, 0), rr() * 6.28); ss.set(k, k * (0.7 + rr() * 0.6), k);
-      const onRoad = alongX ? Math.abs(z) < 6.1 : Math.abs(x) < 6.1;
-      mt.compose(pp.set(OX + x, onRoad ? -0.14 : 0, z), qq, ss); gi.setMatrixAt(n++, mt);
-    }
-    gi.count = n; gi.instanceMatrix.needsUpdate = true; gi.castShadow = false; gi.receiveShadow = true; group.add(gi);
-    // cracked / dirty decals
+    // aged asphalt decals (grass tufts and debris piles removed — clean streets first)
     const decals = [crackTexture(11), crackTexture(23), crackTexture(37)];
     const dg = new THREE.PlaneGeometry(8, 8); dg.rotateX(-Math.PI / 2);
-    for (let i = 0; i < (lowEnd ? 18 : 44); i++) {
+    for (let i = 0; i < (lowEnd ? 12 : 28); i++) {
       const alongX = rr() < 0.65, road = rr() < 0.75;
       let x, z;
       if (alongX) { x = (rr() - 0.5) * 200; z = road ? (rr() - 0.5) * 11 : (rr() < 0.5 ? -1 : 1) * (6.6 + rr() * 2); } else { z = (rr() - 0.5) * 150; x = road ? (rr() - 0.5) * 11 : (rr() < 0.5 ? -1 : 1) * (6.6 + rr() * 2); }
       const m = new THREE.MeshStandardMaterial({ map: decals[i % 3], transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -3 });
       const d = new THREE.Mesh(dg, m); d.position.set(OX + x, road ? -0.12 : 0.03, z); d.rotation.y = rr() * 6.28; d.scale.setScalar(0.8 + rr() * 0.9); d.receiveShadow = true; d.renderOrder = 2; group.add(d);
     }
-    // rubble piles
-    const cm = std({ color: 0x77746d }), bm = std({ color: 0x6a4538 });
-    const gc = [], gb = [];
-    for (let i = 0, placed = 0; i < 400 && placed < (lowEnd ? 8 : 16); i++) {
-      const alongX = rr() < 0.6; let x, z;
-      if (alongX) { x = (rr() - 0.5) * 190; z = (rr() - 0.5) * 17; } else { z = (rr() - 0.5) * 140; x = (rr() - 0.5) * 17; }
-      if (Math.hypot(x, z) < 14 || !freeAt(x, z, 2.4)) continue;
-      placed++;
-      const pile = rubblePile(500 + i, null, 0.8 + rr() * 0.9);
-      const m4 = new THREE.Matrix4().makeTranslation(OX + x, -0.05, z);
-      for (const g of pile.geos) { g.applyMatrix4(m4); (rr() < 0.22 ? gb : gc).push(g); }
-    }
-    for (const [list, mat] of [[gc, cm], [gb, bm]]) if (list.length) { const m = new THREE.Mesh(mergeGeometries(list), mat); m.castShadow = !lowEnd; m.receiveShadow = true; group.add(m); }
   })().catch((e) => console.warn('overgrowth failed', e));
 
   // resolves once every model (and hi-res texture) is in, so the map is shown complete instead of popping in

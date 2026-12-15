@@ -899,7 +899,7 @@ export class World {
   // ---------- hover crates ----------
   _buildCrates() {
     const steelMat = new THREE.MeshStandardMaterial({ map: crateTexture(), roughness: 0.5, metalness: 0.55, envMapIntensity: 0.85 });
-    const frameMat = new THREE.MeshStandardMaterial({ color: 0x22262b, roughness: 0.48, metalness: 0.62 });
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x30362a, roughness: 0.5, metalness: 0.6 });
     const rivetMat = new THREE.MeshStandardMaterial({ color: 0x9aa2aa, roughness: 0.35, metalness: 0.75 });
     const glowMat = new THREE.MeshStandardMaterial({ color: COLORS.teal, emissive: COLORS.teal, emissiveIntensity: 2.2 });
     const positions = [

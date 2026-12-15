@@ -172,10 +172,10 @@ export function gunScreenTexture() {
   return t;
 }
 
-/** Dark-steel crate face: red X plate, riveted border, edge wear. */
+/** Military crate face: olive steel, chevron stencil, riveted border. */
 export function crateTexture() {
   const [c, g] = makeCanvas(256, 256);
-  g.fillStyle = '#31363c';
+  g.fillStyle = '#4a5142'; // olive-drab military steel, reads clean in daylight
   g.fillRect(0, 0, 256, 256);
   // metal speckle + grime
   for (let i = 0; i < 500; i++) {
@@ -191,7 +191,7 @@ export function crateTexture() {
   g.strokeStyle = 'rgba(0,0,0,0.5)';
   g.beginPath(); g.moveTo(252, 4); g.lineTo(252, 252); g.lineTo(4, 252); g.stroke();
   // inner raised plate
-  g.fillStyle = '#3b4148';
+  g.fillStyle = '#565e4c';
   g.fillRect(42, 42, 172, 172);
   g.strokeStyle = 'rgba(0,0,0,0.45)';
   g.lineWidth = 4;
@@ -199,15 +199,19 @@ export function crateTexture() {
   g.strokeStyle = 'rgba(255,255,255,0.1)';
   g.lineWidth = 2;
   g.strokeRect(46, 46, 164, 164);
-  // bold red X
-  g.strokeStyle = '#c22a20';
-  g.lineWidth = 26;
-  g.beginPath(); g.moveTo(64, 64); g.lineTo(192, 192); g.stroke();
-  g.beginPath(); g.moveTo(192, 64); g.lineTo(64, 192); g.stroke();
-  // X edge highlight
-  g.strokeStyle = 'rgba(255,120,100,0.35)';
-  g.lineWidth = 6;
-  g.beginPath(); g.moveTo(64, 60); g.lineTo(192, 188); g.stroke();
+  // military stencil: chevrons + ID band (no hazard X)
+  g.strokeStyle = 'rgba(210,214,218,0.55)';
+  g.lineWidth = 9;
+  for (let i = 0; i < 3; i++) {
+    const y = 150 - i * 26;
+    g.beginPath(); g.moveTo(78, y + 26); g.lineTo(128, y); g.lineTo(178, y + 26); g.stroke();
+  }
+  g.fillStyle = 'rgba(232,206,80,0.85)';
+  g.fillRect(60, 196, 136, 18);
+  g.fillStyle = '#2c3126';
+  g.font = 'bold 15px monospace';
+  g.textAlign = 'center';
+  g.fillText('K S  ·  7 4', 128, 210);
   // rivets around the border
   for (let i = 0; i < 6; i++) {
     const p = 22 + i * 42;
@@ -226,7 +230,7 @@ export function crateTexture() {
   return t;
 }
 
-/** Dark-steel shipping container side: corrugation + red X door panel. */
+/** Dark-steel shipping container side: corrugation + stenciled door panel. */
 export function containerTexture() {
   const [c, g] = makeCanvas(512, 256);
   g.fillStyle = '#2e3339';
@@ -254,16 +258,24 @@ export function containerTexture() {
   g.fillRect(0, 18, 512, 2);
   g.fillStyle = 'rgba(0,0,0,0.4)';
   g.fillRect(0, 236, 512, 3);
-  // red X door panel (center)
+  // stenciled door panel (chevrons + ID, no hazard X)
   g.fillStyle = '#3a4046';
   g.fillRect(196, 52, 120, 152);
   g.strokeStyle = 'rgba(0,0,0,0.5)';
   g.lineWidth = 4;
   g.strokeRect(196, 52, 120, 152);
-  g.strokeStyle = '#c22a20';
-  g.lineWidth = 18;
-  g.beginPath(); g.moveTo(210, 66); g.lineTo(302, 190); g.stroke();
-  g.beginPath(); g.moveTo(302, 66); g.lineTo(210, 190); g.stroke();
+  g.strokeStyle = 'rgba(210,214,218,0.5)';
+  g.lineWidth = 8;
+  for (let i = 0; i < 2; i++) {
+    const y = 120 - i * 34;
+    g.beginPath(); g.moveTo(220, y + 26); g.lineTo(256, y); g.lineTo(292, y + 26); g.stroke();
+  }
+  g.fillStyle = 'rgba(196,160,44,0.85)';
+  g.fillRect(212, 168, 88, 16);
+  g.fillStyle = '#22262b';
+  g.font = 'bold 12px monospace';
+  g.textAlign = 'center';
+  g.fillText('CARGO 12', 256, 180);
   // hinge + lock rods on the right
   for (const rx of [352, 380]) {
     g.fillStyle = '#1d2126';
