@@ -6,6 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rng, boxGeo } from './ph.js';
 import { load } from './models.js';
 import { loadWrecks, placeWreck, makeSmoke } from './wrecks.js';
+import { ivyMaterials, grassTexture, crackTexture, rubblePile } from './overgrown.js';
 
 export const OX = 20000;
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1);
@@ -139,8 +140,10 @@ export function buildKaduna(world, { lowEnd = false } = {}) {
     solid(0.5, 3.4, 0.5, bark, x, 1.7, z);
     for (const [dx, dy, dz, s] of [[0, 4.4, 0, 3.2], [1.2, 3.9, 0.5, 2.3], [-1.1, 4.0, -0.6, 2.4], [0.2, 5.4, -0.3, 2.2]]) vbox(s, s * 0.75, s, leaf, x + dx, dy, z + dz, r() * 3);
   };
-  for (let x = -84; x <= 84; x += 24) for (const z of [-7.6, 7.6]) if (Math.abs(x) > 12 && !lampPos.some(([a, b]) => Math.hypot(a - x, b - z) < 5)) neem(x, z);
-  for (let z = -60; z <= 60; z += 22) for (const x of [-7.6, 7.6]) if (Math.abs(z) > 12 && !lampPos.some(([a, b]) => Math.hypot(a - x, b - z) < 5)) neem(x, z);
+  const treeSpots = [];
+  for (let x = -84; x <= 84; x += 24) for (const z of [-7.6, 7.6]) if (Math.abs(x) > 12 && !lampPos.some(([a, b]) => Math.hypot(a - x, b - z) < 5)) treeSpots.push([x, z]);
+  for (let z = -60; z <= 60; z += 22) for (const x of [-7.6, 7.6]) if (Math.abs(z) > 12 && !lampPos.some(([a, b]) => Math.hypot(a - x, b - z) < 5)) treeSpots.push([x, z]);
+  void neem; // (the old box trees are replaced by real tree models below)
   // night lights at the junction and along the avenue
   for (const [x, z] of [[0, 0], [-40, 0], [40, 0], [0, -40], [0, 40]]) { const l = new THREE.PointLight(0xffe2a8, 0, 34, 1.6); l.position.set(OX + x, 5, z); l.visible = false; scene.add(l); pl.push(l); }
 
@@ -192,6 +195,7 @@ export function buildKaduna(world, { lowEnd = false } = {}) {
       group.add(mesh); losMeshes.push(mesh);
     }
   }).catch(() => {});
+  const ivyMats = ivyMaterials(3);
   const keys = [...new Set(spots.map((s) => s.k))];
   const pBld = Promise.all(keys.map((k) => load(BLD[k].file).then((g) => [k, g]))).then((res) => {
     const src = Object.fromEntries(res);
@@ -203,6 +207,15 @@ export function buildKaduna(world, { lowEnd = false } = {}) {
       // rotate the model-space centre into place so the footprint centre lands on (X, Z)
       o.position.set(OX + s.X - (f.cx * c + f.cz * sn), 0, s.Z - (-f.cx * sn + f.cz * c));
       o.traverse((m) => { if (m.isMesh) { m.castShadow = !lowEnd; m.receiveShadow = true; } });
+      // ivy curtains hanging down the street-facing wall (children of the building so they follow its transform)
+      const [bx0, bx1, , bz1, bh] = BLD[s.k].b, np = lowEnd ? 1 : 2;
+      for (let i = 0; i < np; i++) {
+        const w = 5 + r() * 4, hh = 6 + r() * 8, top = Math.min(bh - 1, 7 + r() * (bh - 7));
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(w, hh), ivyMats[Math.floor(r() * ivyMats.length)]);
+        m.position.set(bx0 + 2 + w / 2 + r() * Math.max(0.1, bx1 - bx0 - w - 4), top - hh / 2, bz1 + 0.22);
+        if (r() < 0.5) m.scale.x = -1;
+        o.add(m);
+      }
       group.add(o);
     }
   }).catch(() => {});
@@ -221,8 +234,69 @@ export function buildKaduna(world, { lowEnd = false } = {}) {
     for (const { x, z, ry, mat } of carSpots) { add(4.4, 0.7, 1.9, mat, x, 0.65, z, ry); add(2.2, 0.6, 1.7, MAT.glass, x, 1.25, z, ry); }
   });
 
+  // ---------- overgrowth: street trees (real models), grass, cracked road decals, rubble ----------
+  const freeAt = (x, z, m) => !colliders.some((c) => c.max.y > 0.3 && c.min.y < 1.8 && x > c.min.x - OX - m && x < c.max.x - OX + m && z > c.min.z - m && z < c.max.z + m);
+  const pOver = (async () => {
+    const rr = rng(4242);
+    // trees
+    const tm = await Promise.allSettled([load('props/ph_tree_maple'), load('props/ph_tree_gum')]);
+    const srcT = tm.map((t) => t.status === 'fulfilled' ? t.value.scene : null).filter(Boolean);
+    if (srcT.length) treeSpots.forEach(([x, z], i) => {
+      if (i % 2 || (lowEnd && i % 4)) return; // every other spot: enough shade without the polygon bill
+      const o = srcT[i % srcT.length].clone(true), sc = 1.5 + rr() * 0.8;
+      o.scale.setScalar(sc); o.rotation.y = rr() * 6.28; o.position.set(OX + x, 0, z);
+      o.traverse((m) => { if (m.isMesh) { m.castShadow = false; m.receiveShadow = true; } });
+      group.add(o);
+      col(x, 1.5, z, 0.7, 3, 0.7);
+    });
+    // grass tufts along sidewalks, road edges and building bases
+    const gtex = grassTexture();
+    const gmat = new THREE.MeshStandardMaterial({ map: gtex, alphaTest: 0.45, roughness: 1, side: THREE.DoubleSide });
+    const q1 = new THREE.PlaneGeometry(1.1, 0.9); q1.translate(0, 0.45, 0);
+    const q2 = q1.clone(); q2.rotateY(Math.PI / 2);
+    const gg = mergeGeometries([q1, q2]);
+    const N = lowEnd ? 450 : 1100, gi = new THREE.InstancedMesh(gg, gmat, N);
+    const mt = new THREE.Matrix4(), qq = new THREE.Quaternion(), pp = new THREE.Vector3(), ss = new THREE.Vector3();
+    let n = 0;
+    for (let tries = 0; tries < N * 8 && n < N; tries++) {
+      const alongX = rr() < 0.6;
+      let x, z;
+      if (alongX) { x = (rr() - 0.5) * 210; z = (rr() < 0.5 ? -1 : 1) * (4.6 + rr() * 5.4); } else { z = (rr() - 0.5) * 160; x = (rr() < 0.5 ? -1 : 1) * (4.6 + rr() * 5.4); }
+      if (Math.abs(z) < 9.5 && Math.abs(x) < 9.5 && rr() < 0.8) continue; // keep the junction mostly clear
+      if (!freeAt(x, z, 0.3)) continue;
+      const k = 0.42 + rr() * 0.5;
+      qq.setFromAxisAngle(pp.set(0, 1, 0), rr() * 6.28); ss.set(k, k * (0.7 + rr() * 0.6), k);
+      const onRoad = alongX ? Math.abs(z) < 6.1 : Math.abs(x) < 6.1;
+      mt.compose(pp.set(OX + x, onRoad ? -0.14 : 0, z), qq, ss); gi.setMatrixAt(n++, mt);
+    }
+    gi.count = n; gi.instanceMatrix.needsUpdate = true; gi.castShadow = false; gi.receiveShadow = true; group.add(gi);
+    // cracked / dirty decals
+    const decals = [crackTexture(11), crackTexture(23), crackTexture(37)];
+    const dg = new THREE.PlaneGeometry(8, 8); dg.rotateX(-Math.PI / 2);
+    for (let i = 0; i < (lowEnd ? 18 : 44); i++) {
+      const alongX = rr() < 0.65, road = rr() < 0.75;
+      let x, z;
+      if (alongX) { x = (rr() - 0.5) * 200; z = road ? (rr() - 0.5) * 11 : (rr() < 0.5 ? -1 : 1) * (6.6 + rr() * 2); } else { z = (rr() - 0.5) * 150; x = road ? (rr() - 0.5) * 11 : (rr() < 0.5 ? -1 : 1) * (6.6 + rr() * 2); }
+      const m = new THREE.MeshStandardMaterial({ map: decals[i % 3], transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -3 });
+      const d = new THREE.Mesh(dg, m); d.position.set(OX + x, road ? -0.12 : 0.03, z); d.rotation.y = rr() * 6.28; d.scale.setScalar(0.8 + rr() * 0.9); d.receiveShadow = true; d.renderOrder = 2; group.add(d);
+    }
+    // rubble piles
+    const cm = std({ color: 0x77746d }), bm = std({ color: 0x6a4538 });
+    const gc = [], gb = [];
+    for (let i = 0, placed = 0; i < 400 && placed < (lowEnd ? 8 : 16); i++) {
+      const alongX = rr() < 0.6; let x, z;
+      if (alongX) { x = (rr() - 0.5) * 190; z = (rr() - 0.5) * 17; } else { z = (rr() - 0.5) * 140; x = (rr() - 0.5) * 17; }
+      if (Math.hypot(x, z) < 14 || !freeAt(x, z, 2.4)) continue;
+      placed++;
+      const pile = rubblePile(500 + i, null, 0.8 + rr() * 0.9);
+      const m4 = new THREE.Matrix4().makeTranslation(OX + x, -0.05, z);
+      for (const g of pile.geos) { g.applyMatrix4(m4); (rr() < 0.22 ? gb : gc).push(g); }
+    }
+    for (const [list, mat] of [[gc, cm], [gb, bm]]) if (list.length) { const m = new THREE.Mesh(mergeGeometries(list), mat); m.castShadow = !lowEnd; m.receiveShadow = true; group.add(m); }
+  })().catch((e) => console.warn('overgrowth failed', e));
+
   // resolves once every model (and hi-res texture) is in, so the map is shown complete instead of popping in
-  const ready = Promise.allSettled([pKit, pBld, pCars, ...(typeof hiWait !== 'undefined' ? hiWait : [])]).then(() => { api.pending = false; });
+  const ready = Promise.allSettled([pKit, pBld, pCars, pOver, ...(typeof hiWait !== 'undefined' ? hiWait : [])]).then(() => { api.pending = false; });
 
   // ---------- spawns ----------
   const W = (x, z, y = 0) => [x + OX, y, z];
@@ -318,13 +392,26 @@ export function buildKaduna(world, { lowEnd = false } = {}) {
     on: false, outdoor: false, key: 'kaduna', group, doors: [], nodes: [], spawns, path, clearLine, doorOf: () => null,
     colliders, losMeshes, pl, OX, H: 30, isKaduna: true,
     set(on) { api.on = on; group.visible = on; pl.forEach((l) => { l.visible = on && night; l.intensity = on && night ? 26 : 0; }); },
+    dayLook() {
+      const w = world;
+      w.hemi.intensity = 1.5; w.sun.intensity = Math.max(w.sun.intensity, 2.6); w.sun.color.set(0xfff0d2);
+      w.scene.fog.color.set(0xd8d2c4); w.scene.fog.density = 0.0065; w.scene.environmentIntensity = 1.0;
+    },
     setNight(n) {
       night = !!n;
+      if (!n && api.on) api.dayLook();
       MAT.lamp.emissiveIntensity = n ? 2.2 : 0.1;
       pl.forEach((l) => { l.visible = api.on && night; l.intensity = api.on && night ? 26 : 0; });
     },
-    onEnter(w) { w.hemi.intensity = 0.9; },
-    onLeave(w) { w.sun.position.copy(w.sunDir).multiplyScalar(140); w.sun.target.position.set(0, 0, 0); },
+    onEnter(w) {
+      // brighter, hazy, warm daylight (the old look was too dark and flat)
+      api._saved = { hemi: w.hemi.intensity, sun: w.sun.intensity, sunC: w.sun.color.getHex(), fogC: w.scene.fog.color.getHex(), fogD: w.scene.fog.density, env: w.scene.environmentIntensity };
+      api.dayLook();
+    },
+    onLeave(w) {
+      const sv = api._saved; if (sv) { w.hemi.intensity = sv.hemi; w.sun.intensity = sv.sun; w.sun.color.setHex(sv.sunC); w.scene.fog.color.setHex(sv.fogC); w.scene.fog.density = sv.fogD; w.scene.environmentIntensity = sv.env; api._saved = null; }
+      w.sun.position.copy(w.sunDir).multiplyScalar(140); w.sun.target.position.set(0, 0, 0);
+    },
     forceOpen() {}, pound() {}, kick() {}, onEvent: null, nearestDoor() { return null; },
     update(dt, actors) {
       t += dt;
