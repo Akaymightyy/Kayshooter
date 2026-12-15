@@ -70,10 +70,8 @@ export class Player {
     this.gunGroup.scale.setScalar(0.72); // a little smaller so both hands stay on screen
     this.rig.add(this.gunGroup);
 
-    // proper gloved hands: palm, curled fingers, thumb, cuff, and a forearm running back toward the screen edge
+    // fallback gloved hands (capsules) — only shown until the rigged arms finish loading
     const glove2 = new THREE.MeshStandardMaterial({ color: 0x2a2d33, roughness: 0.7, metalness: 0.1 });
-    const pad = new THREE.MeshStandardMaterial({ color: 0x14161a, roughness: 0.55, metalness: 0.3 });
-    const cuffM = new THREE.MeshStandardMaterial({ color: 0x1b1d21, roughness: 0.8 });
     const UP = V3(0, 1, 0);
     const limb = (parent, r, a, b, mat) => { // capsule from point a to point b
       const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A), len = d.length();
@@ -81,53 +79,42 @@ export class Player {
       m.position.copy(A).add(B).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(UP, d.normalize());
       parent.add(m); return m;
     };
-    const mkHand = (left, dir) => {
+    const mkHand = (left) => {
       const a = new THREE.Group(), sx = left ? -1 : 1;
-      const d = new THREE.Vector3(...dir).normalize();
-      const wrist = d.clone().multiplyScalar(0.085);
-      if (!left) {
-        // right hand on the pistol grip: back of the hand on the +X side, fingers wrapped across the front, thumb up the -X side
-        const back = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.09, 0.07), glove2); back.position.set(0.034, 0, 0.0); a.add(back);
-        for (let i = 0; i < 4; i++) { const y = 0.033 - i * 0.022; limb(a, 0.0105, [0.04, y, -0.03], [0.0, y, -0.048], glove2); limb(a, 0.0095, [0.0, y, -0.048], [-0.026, y - 0.002, -0.02], glove2); }
-        limb(a, 0.0125, [0.03, 0.03, 0.03], [-0.026, 0.034, -0.012], glove2); // thumb across the back strap
-        const plate = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.06, 0.05), pad); plate.position.set(0.052, 0.005, 0); a.add(plate);
-        wrist.set(0.045, 0.05, 0.06);
-      } else {
-        // left hand cupping the handguard from below, thumb along the left side, fingers curling up the right side
-        const palm = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.032, 0.095), glove2); palm.position.set(0, -0.028, 0.012); a.add(palm);
-        for (let i = 0; i < 4; i++) { const z = -0.03 + i * 0.022 - 0.01; limb(a, 0.0105, [0.03, -0.034, z], [0.062, -0.02, z], glove2); limb(a, 0.0095, [0.062, -0.02, z], [0.058, 0.012, z], glove2); }
-        limb(a, 0.0125, [-0.03, -0.03, 0.045], [-0.034, 0.0, -0.03], glove2); // thumb forward along the left of the guard
-        const plate = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.012, 0.06), pad); plate.position.set(0, -0.046, 0.02); a.add(plate);
-        wrist.set(-0.01, -0.04, 0.075);
-      }
-      // cuff + forearm (sleeve) running back and out toward the bottom corner of the screen
-      const end = wrist.clone().add(d.clone().multiplyScalar(0.07));
-      limb(a, 0.034, wrist.toArray(), end.toArray(), cuffM);
-      const far = end.clone().add(d.clone().multiplyScalar(0.5));
-      limb(a, 0.046, end.toArray(), far.toArray(), sleeve);
+      limb(a, 0.013, [sx * 0.03, 0, 0.05], [sx * 0.02, 0, -0.05], glove2);
+      limb(a, 0.018, [0, 0, 0.05], [0, 0, 0.16], glove2);
+      limb(a, 0.024, [0, 0, 0.16], [0, 0, 0.42], sleeve);
       this.gunGroup.add(a);
       return a;
     };
-    this.handR = mkHand(false, [0.55, -0.55, 0.7]);
-    this.handL = mkHand(true, [-0.7, -0.55, 0.45]);
+    this.handR = mkHand(false);
+    this.handL = mkHand(true);
 
     this.magGroup = new THREE.Object3D(); // reload steam origin
-    this.magGroup.position.set(0, -0.05, -0.05);
     this.muzzleAnchor = new THREE.Object3D();
     this.muzzleLight = new THREE.PointLight(0xffb050, 0, 7, 2.0);
-    this.gunGroup.add(this.magGroup, this.muzzleAnchor, this.muzzleLight);
 
     this.guns = WEAPONS.map((w) => {
       const holder = new THREE.Group();
       holder.visible = false;
+      const spin = new THREE.Group(); // the inspect flourish spins this, not the arms
+      holder.add(spin);
+      holder.userData.spin = spin;
       this.gunGroup.add(holder);
       loadGun(w).then((g) => {
-        holder.add(g);
+        spin.add(g);
         holder.userData.size = g.userData.size;
         if (w === this.weapon) this._poseWeapon();
       }).catch((e) => console.warn('gun failed to load', w.id, e));
       return holder;
     });
+
+    // rigged military FPS arms (the uploaded GLB): 40-bone skinned mesh, the author's
+    // held-weapon pose baked in, and the weapon seats into the right-hand bone.
+    this.bones = null;
+    this.armBase = null;
+    load('arms/fps_arms').then((g) => this._buildArms(g)).catch((e) => console.warn('arms load failed', e));
+
     this._buildSight();
     this._poseWeapon();
 
@@ -148,8 +135,8 @@ export class Player {
       this.jetCones.push(cone);
     }
 
-    // base transform
-    this.rig.position.set(0.2, -0.22, -0.55);
+    // base transform — pulled slightly closer so the support arm can actually reach the guard
+    this.rig.position.set(0.16, -0.22, -0.46);
     this.rig.rotation.set(0, 0.04, 0);
   }
 
@@ -178,14 +165,164 @@ export class Player {
   _poseWeapon() {
     const w = this.weapon;
     this.guns.forEach((g, i) => { g.visible = i === this.wi; });
-    this.handL.visible = w.id !== 'pistol'; // one-handed pistol
     const size = this.guns[this.wi].userData.size || V3(0.06, 0.15, w.len);
     const half = size.z / 2;
-    if (this.sight) { this.guns[this.wi].add(this.sight); this.sight.position.set(0, size.y / 2 - 0.004, half * 0.12); }
+    // anchors live inside the weapon's spin group so they ride the right-hand bone
+    const holder = this.guns[this.wi];
+    const spin = holder.userData.spin;
+    spin.add(this.muzzleAnchor, this.muzzleLight, this.magGroup);
     this.muzzleAnchor.position.set(0, size.y * 0.18, -half - 0.02);
     this.muzzleLight.position.copy(this.muzzleAnchor.position);
-    this.handR.position.set(0.0, -size.y * 0.3, half * 0.38);
-    this.handL.position.set(0, -size.y * 0.16, -half * (w.id === 'pistol' ? -0.5 : 0.46));
+    this.magGroup.position.set(0, -size.y * 0.45, half * 0.18);
+    if (this.sight) { spin.add(this.sight); this.sight.position.set(0, size.y / 2 - 0.004, half * 0.12); }
+    // grip anchors on THIS weapon (gun space: centred, muzzle -Z)
+    const fam = w.id === 'pistol' ? 'pistol' : w.rocket ? 'rocket' : 'rifle';
+    const grip = {
+      rifle: { R: [0.006, -size.y * 0.34, half * 0.35], L: [0.05, -size.y * 0.14, -half * 0.26] },
+      pistol: { R: [0, -size.y * 0.3, half * 0.05], L: [0, -size.y * 0.16, -half * 0.1] },
+      rocket: { R: [0, -size.y * 0.3, half * 0.55], L: [0.04, -size.y * 0.34, -half * 0.42] },
+    }[fam];
+    this.gripR = grip.R; this.gripL = grip.L;
+    this.oneHanded = fam === 'pistol';
+    // capsule fallback hands: only visible while the rigged arms are missing
+    this.handR.visible = !this.armsRoot;
+    this.handL.visible = !this.armsRoot && w.id !== 'pistol';
+    if (!this.armsRoot) {
+      this.handR.position.set(0, -size.y * 0.3, half * 0.38);
+      this.handL.position.set(0, -size.y * 0.16, -half * 0.46);
+      return;
+    }
+    if (this.bones) this._seatWeapon();
+  }
+
+  /** Rigged arms (uploaded GLB): bake the author's held pose once, then drive the bones procedurally. */
+  _buildArms(g) {
+    const scene = g.scene;
+    scene.traverse((o) => {
+      if (o.isSkinnedMesh || o.isMesh) {
+        o.frustumCulled = false; o.castShadow = false; o.receiveShadow = false; // phone-friendly: no viewmodel culling/shadows
+      }
+    });
+    this.armsRoot = scene;
+    this.gunGroup.add(scene);
+    // the author's held-weapon pose is baked into the GLB node defaults — that IS our base pose
+    scene.updateMatrixWorld(true);
+    this.armBase = new Map();
+    scene.traverse((o) => { if (o.isBone) this.armBase.set(o, { p: o.position.clone(), q: o.quaternion.clone() }); });
+    const byPrefix = (p) => { let r = null; scene.traverse((o) => { if (!r && o.name.startsWith(p + '_')) r = o; }); return r; };
+    this.bones = {
+      L: { shoulder: byPrefix('j00'), upper: byPrefix('j01'), fore: byPrefix('j02'), palm: byPrefix('j13') },
+      R: { shoulder: byPrefix('j20'), upper: byPrefix('j21'), fore: byPrefix('j22'), palm: byPrefix('j33') },
+    };
+    this.gripData = (g.asset && g.asset.extras && g.asset.extras.grip) || null;
+    // slide the support-side shoulder forward so the left arm naturally covers the guard
+    const Ls = this.bones.L.shoulder;
+    if (Ls && this.armBase.get(Ls)) {
+      this.armBase.get(Ls).p.add(V3(0.09, -0.03, -0.44));
+      Ls.position.copy(this.armBase.get(Ls).p);
+    }
+    this.handR.visible = false;
+    this.handL.visible = false;
+    this._poseWeapon();
+  }
+
+  /** Seat the current weapon into the right palm bone; park the arms so that palm hugs the grip. */
+  _seatWeapon() {
+    const palm = this.bones && this.bones.R && this.bones.R.palm;
+    const holder = this.guns[this.wi];
+    if (!palm || !this.gripData || !holder.userData.size) return;
+    this.gunGroup.updateWorldMatrix(true, false);
+    const scale = this.gunGroup.scale.x; // the arms inherit this uniformly
+    const palmGG = V3(this.gripData.right.pos[0], this.gripData.right.pos[1], this.gripData.right.pos[2]); // arms space
+    // palm_gunGroup = scale * (armsRootPos + palmArms) = gripR  =>  armsRootPos = gripR/scale - palmArms
+    this.armsRoot.position.set(
+      this.gripR[0] / scale - palmGG.x,
+      this.gripR[1] / scale - palmGG.y,
+      this.gripR[2] / scale - palmGG.z
+    );
+    this.armsRoot.updateWorldMatrix(true, true);
+    // weapon hangs off the palm bone, oriented with the viewmodel axes
+    palm.add(holder); // the gun rides the right-hand bone (recoil kicks and reload moves carry it)
+    palm.updateWorldMatrix(false, false);
+    const m = palm.matrixWorld.clone().invert().multiply(this.gunGroup.matrixWorld)
+      .multiply(new THREE.Matrix4().makeTranslation(this.gripR[0], this.gripR[1], this.gripR[2]));
+    m.decompose(holder.position, holder.quaternion, holder.scale);
+    holder.updateMatrixWorld(true);
+  }
+
+  /** Procedural arm animation: left-hand IK onto the weapon, recoil kick, idle breathing, reload reach. */
+  _animateArms(dt, t) {
+    if (!this.armsRoot || !this.bones || !this.armBase) return;
+    const { L, R } = this.bones;
+    if (!L.upper || !R.upper || !this.gripData) return;
+    for (const b of [L.shoulder, L.upper, L.fore, L.palm, R.shoulder, R.upper, R.fore, R.palm]) {
+      const base = this.armBase.get(b);
+      if (base) { b.position.copy(base.p); b.quaternion.copy(base.q); }
+    }
+    this.armsRoot.updateWorldMatrix(true, true);
+    this.gunGroup.updateWorldMatrix(true, false);
+
+    // ---- support-hand target: handguard, the mag during reload, or off-frame for one-handed guns ----
+    // gripL is in GUN space; the gun origin sits at gripR in gunGroup space, so convert first
+    const Lgg = [this.gripR[0] + this.gripL[0], this.gripR[1] + this.gripL[1], this.gripR[2] + this.gripL[2]];
+    let target = null;
+    if (this.oneHanded || this.inspectT >= 0) {
+      target = V3(-0.26, -0.62, 0.28);
+    } else if (this.gripL) {
+      target = V3(Lgg[0], Lgg[1], Lgg[2]);
+      if (this.reloadT >= 0) {
+        const k = Math.min(1, this.reloadT / this.weapon.reload);
+        const ss = THREE.MathUtils.smoothstep;
+        const grab = Math.sin(ss(k, 0.18, 0.4) * Math.PI) - Math.sin(ss(k, 0.6, 0.82) * Math.PI);
+        const mag = V3(this.gripR[0] - 0.03, this.gripR[1] - 0.13, this.gripR[2] - 0.02);
+        target = target.lerp(mag, THREE.MathUtils.clamp(grab, 0, 1));
+      }
+    }
+    if (target) this._ikArm(this.bones.L, target);
+    // ---- recoil kick + idle breathing on the gun arm ----
+    const rc = this.recoil;
+    const X = V3(1, 0, 0), Z = V3(0, 0, 1);
+    const kick = (b, ax, amt) => { if (b) b.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(ax, amt)); };
+    if (R.fore) kick(R.fore, X, -rc * 0.14 + Math.sin(t * 1.3) * 0.006);
+    if (R.upper) kick(R.upper, X, -rc * 0.07);
+    if (R.palm) kick(R.palm, Z, rc * 0.03);
+    if (L.palm) kick(L.palm, X, -0.75 + Math.sin(t * 1.3 + 0.9) * 0.005);  // fingers curl over the guard
+    if (L.fore) kick(L.fore, X, Math.sin(t * 1.3 + 0.9) * 0.005);
+    this.armsRoot.updateMatrixWorld(true);
+  }
+
+  /** Two-bone analytic IK: aim a wrist at a gunGroup-space target, elbow bending like the authored pose. */
+  _ikArm(A, targetGG) {
+    const awInv = this.armsRoot.matrixWorld.clone().invert();
+    const armsFromGG = new THREE.Matrix4().multiplyMatrices(awInv, this.gunGroup.matrixWorld);
+    const Sp = A.shoulder ? A.shoulder.getWorldPosition(new THREE.Vector3()).applyMatrix4(awInv)
+      : A.upper.getWorldPosition(new THREE.Vector3()).applyMatrix4(awInv);
+    const E0 = A.upper.getWorldPosition(new THREE.Vector3()).applyMatrix4(awInv);   // elbow pivot
+    const Wr0 = A.fore.getWorldPosition(new THREE.Vector3()).applyMatrix4(awInv);   // wrist pivot
+    const l1 = E0.distanceTo(Sp), l2 = Wr0.distanceTo(E0);
+    const W = targetGG.clone().applyMatrix4(armsFromGG).add(V3(0, 0.01, 0.085));    // wrist sits just behind the palm grip
+    const Qup0 = A.upper.getWorldQuaternion(new THREE.Quaternion());
+    const Qfo0 = A.fore.getWorldQuaternion(new THREE.Quaternion());
+    const Pup0 = A.upper.parent.getWorldQuaternion(new THREE.Quaternion());
+    const Pfo0 = A.fore.parent.getWorldQuaternion(new THREE.Quaternion());
+    const d = W.clone().sub(Sp);
+    const reach = (l1 + l2) * 1.12; // slight stretch so the support hand can reach the guard
+    if (d.length() > reach) d.setLength(reach);
+    if (d.length() < 0.06) d.setLength(0.06);
+    const dist = d.length(), dhat = d.clone().normalize();
+    const e0d = E0.clone().sub(Sp);
+    const pole = e0d.clone().sub(dhat.clone().multiplyScalar(e0d.dot(dhat)));
+    if (pole.length() < 0.01) pole.set(0, -1, 0);
+    pole.normalize();
+    const a = (l1 * l1 + dist * dist - l2 * l2) / (2 * dist);
+    const h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
+    const E = Sp.clone().add(dhat.clone().multiplyScalar(a)).add(pole.clone().multiplyScalar(h));
+    const qdU = new THREE.Quaternion().setFromUnitVectors(E0.clone().sub(Sp).normalize(), E.clone().sub(Sp).normalize());
+    A.upper.quaternion.copy(Pup0.clone().invert().multiply(qdU.multiply(Qup0)));
+    A.upper.updateMatrixWorld(true);
+    const qdF = new THREE.Quaternion().setFromUnitVectors(Wr0.clone().sub(E0).normalize(), W.clone().sub(E).normalize());
+    A.fore.quaternion.copy(Pfo0.clone().invert().multiply(qdF.multiply(Qfo0)));
+    A.fore.updateMatrixWorld(true);
   }
 
   switchWeapon(i) {
@@ -675,11 +812,15 @@ export class Player {
       const k = this.inspectT / 1.5;
       const flip = THREE.MathUtils.smoothstep(k, 0.05, 0.55) - THREE.MathUtils.smoothstep(k, 0.6, 1.0);
       const wave = Math.sin(flip * Math.PI);
-      rz += flip * Math.PI * 2;         // full horizontal flip
-      rx -= wave * 0.45;
+      const spinG = this.guns[this.wi].userData.spin;
+      if (spinG) spinG.rotation.z = flip * Math.PI * 2;   // full horizontal flip — the gun spins in the hand
+      rx -= wave * 0.35;
       py += wave * 0.05;
       px -= wave * 0.06;
       ry += wave * 0.3;
+    } else {
+      const spinG = this.guns[this.wi].userData.spin;
+      if (spinG) spinG.rotation.z = 0;
     }
 
     // jetpack sway
@@ -690,6 +831,7 @@ export class Player {
 
     rig.position.set(px, py, pz);
     rig.rotation.set(rx, ry, rz);
+    this._animateArms(dt, t);   // rigged arms: IK support hand, recoil kick, idle breathing
     const scoped = !!this.weapon.scope && this.adsK > 0.85;
     rig.visible = this.alive && !scoped && !(this.ctx.game && this.ctx.game.demoMode);
     document.body.classList.toggle('scoped', scoped && this.ctx.game.state === 'live');
