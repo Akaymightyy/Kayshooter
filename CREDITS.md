@@ -53,3 +53,5 @@ Inspired by "Kōenji Station" by norio — https://github.com/norio/tokyo-platfo
 - **Downtown map road/sidewalk tiles** (`public/models/city/street_kit.glb`): Quaternius "Downtown City MegaKit" (Standard, CC0) - https://quaternius.itch.io/downtown-city-megakit . Tiles repacked, textures downsized.
 
 - Burnt car wrecks (Kaduna): overlander, stallion and f40 models from the author's own Kay Super Racing game, charred in code (src/wrecks.js).
+
+- Poly Haven (CC0) props used in the zones: sugar maple, river red gum, quiver tree, concrete road barrier, brick wall, barrel, ammo box, lantern, marble bust, cannon (optimised for phones, see public/models/props/ph_*.glb).

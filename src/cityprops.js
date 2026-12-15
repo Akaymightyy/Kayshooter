@@ -15,11 +15,12 @@ const rng = (seed) => { let s = seed >>> 0; return () => ((s = (s * 1664525 + 10
 
 // per map: play-area bounds (relative to the map origin), where to put the building ring, and how many wrecks
 export const DRESS = {
-  village: { b: [-65, 65, -53, 53], gap: 5, kinds: 'SM', cars: 6 },
-  ph: { b: [-72, 72, -46, 46], gap: 6, kinds: 'SML', cars: 7 },
-  abuja: { b: [-77, 77, -61, 61], gap: 0, kinds: '', cars: 8 }, // already ringed by its own towers
-  station: { b: [-62, 62, -42, 42], gap: 8, kinds: 'SML', cars: 7 },
-  lagos: { b: [-70, 70, -45, 33], gap: 8, kinds: 'SML', cars: 7 },
+  village: { b: [-65, 65, -53, 53], gap: 5, kinds: 'SM', cars: 6, props: 1, trees: 'GM', cannon: 1 },
+  ph: { b: [-72, 72, -46, 46], gap: 6, kinds: 'SML', cars: 7, props: 1, trees: '' },
+  abuja: { b: [-77, 77, -61, 61], gap: 0, kinds: '', cars: 8, props: 1, trees: 'GMQ', bust: 2 }, // already ringed by its own towers
+  station: { b: [-62, 62, -42, 42], gap: 8, kinds: 'SML', cars: 7, props: 1, trees: 'GM' },
+  lagos: { b: [-70, 70, -45, 33], gap: 8, kinds: 'SML', cars: 7, props: 1, trees: 'QG', bust: 2 },
+  kaduna: { b: [-110, 110, -82, 82], gap: 0, kinds: '', cars: 0, props: 1.2, trees: 'QG' },
 };
 
 export function dress(world, f, key, { lowEnd = false } = {}) {
@@ -64,13 +65,14 @@ export function dress(world, f, key, { lowEnd = false } = {}) {
   const free = (x, z, m) => !f.colliders.some((c) => c.max.y > 0.3 && c.min.y < 1.8 && x > c.min.x - OX - m && x < c.max.x - OX + m && z > c.min.z - m && z < c.max.z + m);
   const sp = f.spawns, pts = [sp.player, ...(sp.enemies || []).map((e) => e.p), ...(sp.allies || []), ...(sp.ffa || []), ...(sp.train || [])].filter(Boolean);
   const nearSpawn = (x, z) => pts.some((p) => Math.hypot(p[0] - OX - x, p[2] - z) < 7);
+  const taken = []; // [x, z, radius] of everything already placed
   const spots2 = [];
   for (let tries = 0; tries < 600 && spots2.length < cfg.cars; tries++) {
     const x = x0 + 10 + r() * (x1 - x0 - 20), z = z0 + 10 + r() * (z1 - z0 - 20), ry = r() * Math.PI * 2;
     const hx = Math.abs(2.4 * Math.cos(ry)) + Math.abs(1.1 * Math.sin(ry)) + 2, hz = Math.abs(2.4 * Math.sin(ry)) + Math.abs(1.1 * Math.cos(ry)) + 2;
     if (!free(x, z, Math.max(hx, hz) + 1.2) || nearSpawn(x, z)) continue;
     if (spots2.some((q) => Math.hypot(q.x - x, q.z - z) < 14)) continue;
-    spots2.push({ x, z, ry });
+    spots2.push({ x, z, ry }); taken.push([x, z, 4]);
   }
   const pC = loadWrecks().then((list) => {
     spots2.forEach((c, i) => {
@@ -83,8 +85,58 @@ export function dress(world, f, key, { lowEnd = false } = {}) {
     });
   }).catch(() => {});
 
+  // ---------- Poly Haven props (CC0): trees, road barriers, brick walls, barrels, ammo boxes, lantern, bust, cannon ----------
+  const pP = (!cfg.props ? Promise.resolve() : (async () => {
+    const area = (x1 - x0) * (z1 - z0), k = cfg.props * (lowEnd ? 0.5 : 1);
+    const want = (w) => Math.max(2, Math.min(14, Math.round(area / 1000 * w * k)));
+    const T = { G: ['props/ph_tree_gum', 1.25, 0.5], M: ['props/ph_tree_maple', 1.4, 0.5], Q: ['props/ph_tree_quiver', 2.6, 0.45] };
+    const plan = []; // {file, scale, n, rad, col:[w,h,d]|null, kind}
+    for (const t of (cfg.trees || '')) plan.push({ file: T[t][0], scale: T[t][1], n: want(0.4), rad: 3, col: [T[t][2], 3, T[t][2]], tree: true });
+    plan.push({ file: 'props/ph_barrier', scale: 1, n: want(0.35), rad: 1.8, col: [1.55, 0.85, 0.65], rot: true });
+    plan.push({ file: 'props/ph_wall', scale: 1, n: want(0.2), rad: 2.4, col: [4.05, 2.0, 0.35], rot: true });
+    plan.push({ file: 'props/ph_barrel', scale: 1, n: want(0.3), rad: 1.2, col: [0.58, 0.88, 0.58], cluster: 3 });
+    plan.push({ file: 'props/ph_ammobox', scale: 3.4, n: want(0.25), rad: 1.1, col: [0.8, 0.6, 0.45], rot: true, stack: true });
+    plan.push({ file: 'props/ph_lantern', scale: 2.2, n: want(0.15), rad: 0.6, col: null, onFloor: true });
+    if (cfg.bust) plan.push({ file: 'props/ph_bust', scale: 2.4, n: cfg.bust, rad: 1.6, col: [0.8, 1.7, 0.8], plinth: true });
+    if (cfg.cannon) plan.push({ file: 'props/ph_cannon', scale: 1.6, n: cfg.cannon, rad: 2.6, col: [1.9, 1.3, 3.3], rot: true });
+    const gl = await Promise.all(plan.map((p) => load(p.file).then((g) => g.scene, () => null)));
+    const stone = new THREE.MeshStandardMaterial({ color: 0x8a8782, roughness: 0.9 });
+    const placeCol = (x, z, y, cw, ch, cd, ry) => {
+      const c = Math.cos(ry), sn = Math.sin(ry);
+      const col = world.addBoxCollider(x + OX, y, z, Math.abs(cw * c) + Math.abs(cd * sn), ch, Math.abs(cw * sn) + Math.abs(cd * c));
+      col.facility = true; col.gone = !f.on; f.colliders.push(col);
+    };
+    plan.forEach((p, pi) => {
+      const src = gl[pi]; if (!src) return;
+      let placed = 0;
+      for (let tries = 0; tries < 500 && placed < p.n; tries++) {
+        const x = x0 + 6 + r() * (x1 - x0 - 12), z = z0 + 6 + r() * (z1 - z0 - 12), ry = p.rot ? r() * Math.PI * 2 : r() * 6.28;
+        const m = p.rad + 0.8;
+        if (!free(x, z, m) || nearSpawn(x, z) || taken.some((q) => Math.hypot(q[0] - x, q[1] - z) < q[2] + p.rad)) continue;
+        taken.push([x, z, p.rad]); placed++;
+        const put = (dx, dz, sc = p.scale, extraY = 0, rr = ry) => {
+          const o = src.clone(true); o.scale.setScalar(sc); o.rotation.y = rr; o.position.set(OX + x + dx, extraY, z + dz);
+          o.traverse((mm) => { if (mm.isMesh) { mm.castShadow = !lowEnd && !p.tree; mm.receiveShadow = true; } });
+          group.add(o); return o;
+        };
+        if (p.cluster) {
+          for (let i = 0; i < p.cluster; i++) { const a = i * 2.1 + r(), d = i ? 0.62 : 0; put(Math.cos(a) * d, Math.sin(a) * d); }
+          placeCol(x, z, 0.44, 1.7, 0.88, 1.7, 0);
+        } else if (p.stack) {
+          put(0, 0, p.scale); put(0.1, 0.55, p.scale, 0, ry + 0.3); put(-0.05, 0.3, p.scale * 0.9, 0.62, ry - 0.2);
+          placeCol(x, z + 0.25, 0.5, 1.2, 1.0, 1.4, ry);
+        } else if (p.plinth) {
+          const pl = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.9), stone); pl.position.set(OX + x, 0.45, z); pl.castShadow = !lowEnd; pl.receiveShadow = true; group.add(pl);
+          put(0, 0, p.scale, 0.9, ry); placeCol(x, z, 1.0, 0.9, 2.0, 0.9, 0);
+        } else if (p.col) {
+          put(0, 0, p.scale, 0, ry); placeCol(x, z, p.col[1] / 2, p.col[0], p.col[1], p.col[2], p.rot ? ry : 0);
+        } else put(0, 0, p.scale, 0, ry);
+      }
+    });
+  })().catch((e) => console.warn('props failed', e)));
+
   const orig = f.update;
   f.update = (dt, a) => { if (orig) orig.call(f, dt, a); for (const s of smokes) s.userData.update(dt); };
   f.pending = true;
-  f.ready = Promise.allSettled([f.ready, pB, pC]).then(() => { f.pending = false; });
+  f.ready = Promise.allSettled([f.ready, pB, pC, pP]).then(() => { f.pending = false; });
 }
