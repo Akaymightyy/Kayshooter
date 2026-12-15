@@ -1,3 +1,4 @@
+import { dress } from './cityprops.js';
 import * as THREE from 'three';
 import { COLORS } from './config.js';
 import { buildCanyon } from './canyon.js';
@@ -63,6 +64,7 @@ export class World {
       const lowEnd = lowGfx();
       f = this.facilities[which] = which === 'village' ? buildVillage(this, { lowEnd }) : which === 'abuja' ? buildAbuja(this, { lowEnd }) : which === 'station' ? buildStation(this, { lowEnd }) : which === 'kaduna' ? buildKaduna(this, { lowEnd }) : which === 'downtown' ? buildDowntown(this, { lowEnd }) : which === 'lagos' ? buildLagos(this, { lowEnd }) : buildPH(this, { lowEnd });
       for (const c of f.colliders) c.gone = true;
+      try { dress(this, f, which, { lowEnd }); } catch (e) { console.warn('dress failed', e); }
     }
     return f;
   }

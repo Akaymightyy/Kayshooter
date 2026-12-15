@@ -142,7 +142,7 @@ function openInventory() {
 
 /* ================= init ================= */
 // city maps stream big models/textures: start loading them while the player is still in the menu
-function warmMap(k) { try { if (k === 'downtown' || k === 'kaduna') window.__game?.ctx.world.ensureFacility(k); } catch (e) { /* ignore */ } }
+function warmMap(k) { try { if (['downtown', 'kaduna', 'village', 'ph', 'abuja', 'station', 'lagos'].includes(k)) window.__game?.ctx.world.ensureFacility(k); } catch (e) { /* ignore */ } }
 
 export function initLobby(settings, missions) {
   renderProfile();

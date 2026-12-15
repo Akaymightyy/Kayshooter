@@ -67,23 +67,49 @@ export class Player {
 
     this.rig = new THREE.Group();
     this.gunGroup = new THREE.Group();
+    this.gunGroup.scale.setScalar(0.72); // a little smaller so both hands stay on screen
     this.rig.add(this.gunGroup);
 
-    // arm = glove + sleeve running back toward the bottom of the screen
-    const mkArm = (dir) => {
-      const a = new THREE.Group();
-      const palm = new THREE.Mesh(new THREE.CapsuleGeometry(0.034, 0.04, 4, 10), glove);
-      palm.rotation.x = Math.PI / 2;
+    // proper gloved hands: palm, curled fingers, thumb, cuff, and a forearm running back toward the screen edge
+    const glove2 = new THREE.MeshStandardMaterial({ color: 0x2a2d33, roughness: 0.7, metalness: 0.1 });
+    const pad = new THREE.MeshStandardMaterial({ color: 0x14161a, roughness: 0.55, metalness: 0.3 });
+    const cuffM = new THREE.MeshStandardMaterial({ color: 0x1b1d21, roughness: 0.8 });
+    const UP = V3(0, 1, 0);
+    const limb = (parent, r, a, b, mat) => { // capsule from point a to point b
+      const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A), len = d.length();
+      const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, Math.max(0.001, len - 2 * r), 4, 10), mat);
+      m.position.copy(A).add(B).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(UP, d.normalize());
+      parent.add(m); return m;
+    };
+    const mkHand = (left, dir) => {
+      const a = new THREE.Group(), sx = left ? -1 : 1;
       const d = new THREE.Vector3(...dir).normalize();
-      const fore = new THREE.Mesh(new THREE.CapsuleGeometry(0.04, 0.34, 4, 10), sleeve);
-      fore.position.copy(d).multiplyScalar(0.23);
-      fore.quaternion.setFromUnitVectors(V3(0, 1, 0), d);
-      a.add(palm, fore);
+      const wrist = d.clone().multiplyScalar(0.085);
+      if (!left) {
+        // right hand on the pistol grip: back of the hand on the +X side, fingers wrapped across the front, thumb up the -X side
+        const back = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.09, 0.07), glove2); back.position.set(0.034, 0, 0.0); a.add(back);
+        for (let i = 0; i < 4; i++) { const y = 0.033 - i * 0.022; limb(a, 0.0105, [0.04, y, -0.03], [0.0, y, -0.048], glove2); limb(a, 0.0095, [0.0, y, -0.048], [-0.026, y - 0.002, -0.02], glove2); }
+        limb(a, 0.0125, [0.03, 0.03, 0.03], [-0.026, 0.034, -0.012], glove2); // thumb across the back strap
+        const plate = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.06, 0.05), pad); plate.position.set(0.052, 0.005, 0); a.add(plate);
+        wrist.set(0.045, 0.05, 0.06);
+      } else {
+        // left hand cupping the handguard from below, thumb along the left side, fingers curling up the right side
+        const palm = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.032, 0.095), glove2); palm.position.set(0, -0.028, 0.012); a.add(palm);
+        for (let i = 0; i < 4; i++) { const z = -0.03 + i * 0.022 - 0.01; limb(a, 0.0105, [0.03, -0.034, z], [0.062, -0.02, z], glove2); limb(a, 0.0095, [0.062, -0.02, z], [0.058, 0.012, z], glove2); }
+        limb(a, 0.0125, [-0.03, -0.03, 0.045], [-0.034, 0.0, -0.03], glove2); // thumb forward along the left of the guard
+        const plate = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.012, 0.06), pad); plate.position.set(0, -0.046, 0.02); a.add(plate);
+        wrist.set(-0.01, -0.04, 0.075);
+      }
+      // cuff + forearm (sleeve) running back and out toward the bottom corner of the screen
+      const end = wrist.clone().add(d.clone().multiplyScalar(0.07));
+      limb(a, 0.034, wrist.toArray(), end.toArray(), cuffM);
+      const far = end.clone().add(d.clone().multiplyScalar(0.5));
+      limb(a, 0.046, end.toArray(), far.toArray(), sleeve);
       this.gunGroup.add(a);
       return a;
     };
-    this.handR = mkArm([0.35, -0.45, 0.8]);
-    this.handL = mkArm([-0.65, -0.5, 0.55]);
+    this.handR = mkHand(false, [0.55, -0.55, 0.7]);
+    this.handL = mkHand(true, [-0.7, -0.55, 0.45]);
 
     this.magGroup = new THREE.Object3D(); // reload steam origin
     this.magGroup.position.set(0, -0.05, -0.05);
@@ -152,13 +178,14 @@ export class Player {
   _poseWeapon() {
     const w = this.weapon;
     this.guns.forEach((g, i) => { g.visible = i === this.wi; });
+    this.handL.visible = w.id !== 'pistol'; // one-handed pistol
     const size = this.guns[this.wi].userData.size || V3(0.06, 0.15, w.len);
     const half = size.z / 2;
     if (this.sight) { this.guns[this.wi].add(this.sight); this.sight.position.set(0, size.y / 2 - 0.004, half * 0.12); }
     this.muzzleAnchor.position.set(0, size.y * 0.18, -half - 0.02);
     this.muzzleLight.position.copy(this.muzzleAnchor.position);
-    this.handR.position.set(0.01, -size.y * 0.3, half * 0.35);
-    this.handL.position.set(-0.015, -size.y * 0.22, -half * (w.id === 'pistol' ? -0.5 : 0.35));
+    this.handR.position.set(0.0, -size.y * 0.3, half * 0.38);
+    this.handL.position.set(0, -size.y * 0.16, -half * (w.id === 'pistol' ? -0.5 : 0.46));
   }
 
   switchWeapon(i) {
@@ -622,8 +649,8 @@ export class Player {
     const size = this.guns[this.wi].userData.size;
     const sightOn = !!(this.ctx.bodycam && this.ctx.bodycam.on) && !this.weapon.scope && !this.weapon.rocket;
     if (this.sight) this.sight.visible = sightOn;
-    let px = (0.2 + bobX - this.swayX * 0.7) * hip;
-    let py = -0.22 * hip - ((size ? size.y : 0.15) * 0.55 + 0.04 + (sightOn ? -0.04 : 0)) * this.adsK - this.switchT * 0.9 + bobY * hip + this.swayY * 0.6 - this.landDip * 0.5 + (this.grounded ? 0 : THREE.MathUtils.clamp(-this.vel.y * 0.006, -0.05, 0.05));
+    let px = (0.17 + bobX - this.swayX * 0.7) * hip;
+    let py = -0.13 * hip - ((size ? size.y : 0.15) * 0.55 + 0.04 + (sightOn ? -0.04 : 0)) * this.adsK - this.switchT * 0.9 + bobY * hip + this.swayY * 0.6 - this.landDip * 0.5 + (this.grounded ? 0 : THREE.MathUtils.clamp(-this.vel.y * 0.006, -0.05, 0.05));
     let pz = -0.55 + this.recoil * 0.055;
     let rx = this.recoil * 0.1 + this.swayY * 0.5;
     let ry = (0.04 - this.swayX * 0.8 + this.recoil * 0.02 * Math.sin(this.walkCycle * 0.37 + this.wi)) * hip;

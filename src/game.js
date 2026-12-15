@@ -103,7 +103,7 @@ export class Game {
   /** City maps load models/textures asynchronously: wait for them (behind a loading card) so nothing pops in after the round starts. */
   startRound(mode = 'tdm') {
     const ch = mode === 'stealth' ? 'village' : Game.mapChoice();
-    const fac = ['downtown', 'kaduna'].includes(ch) ? this.ctx.world.ensureFacility(ch) : null;
+    const fac = ['downtown', 'kaduna', 'village', 'ph', 'abuja', 'station', 'lagos'].includes(ch) ? this.ctx.world.ensureFacility(ch) : null;
     if (!fac || !fac.pending) return this._startRound(mode);
     const token = this._loadToken = (this._loadToken || 0) + 1;
     const card = this._loadCard || (this._loadCard = Object.assign(document.createElement('div'), {
