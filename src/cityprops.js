@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { load } from './models.js';
 import { loadWrecks, placeWreck, makeSmoke } from './wrecks.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { ivyMaterials, grassTexture, crackTexture, rubblePile } from './overgrown.js';
 
 // footprints in model space: [minX, maxX, minZ, maxZ, height]; the building front faces +Z
 const BLD = {
@@ -18,9 +20,9 @@ export const DRESS = {
   village: { b: [-65, 65, -53, 53], gap: 5, kinds: 'SM', cars: 6, props: 1, trees: 'GM', cannon: 1 },
   ph: { b: [-72, 72, -46, 46], gap: 6, kinds: 'SML', cars: 7, props: 1, trees: '' },
   abuja: { b: [-77, 77, -61, 61], gap: 0, kinds: '', cars: 8, props: 1, trees: 'GMQ', bust: 2 }, // already ringed by its own towers
-  station: { b: [-62, 62, -42, 42], gap: 8, kinds: 'SML', cars: 7, props: 1, trees: 'GM' },
+  station: { noOver: true, b: [-62, 62, -42, 42], gap: 8, kinds: 'SML', cars: 7, props: 1, trees: 'GM' },
   lagos: { b: [-70, 70, -45, 33], gap: 8, kinds: 'SML', cars: 7, props: 1, trees: 'QG', bust: 2 },
-  kaduna: { b: [-110, 110, -82, 82], gap: 0, kinds: '', cars: 0, props: 1.2, trees: 'QG' },
+  kaduna: { noOver: true, b: [-110, 110, -82, 82], gap: 0, kinds: '', cars: 0, props: 1.2, trees: 'QG' },
 };
 
 export function dress(world, f, key, { lowEnd = false } = {}) {
@@ -44,6 +46,7 @@ export function dress(world, f, key, { lowEnd = false } = {}) {
     row(z0, z1, (k, Z, f_) => spots.push({ k, X: x1 + cfg.gap + f_.d / 2 + 0.5, Z, yaw: -Math.PI / 2 }));        // east side faces -X
     row(z0, z1, (k, Z, f_) => spots.push({ k, X: x0 - cfg.gap - f_.d / 2 - 0.5, Z, yaw: Math.PI / 2 }));         // west side faces +X
   }
+  const ivyMats = ivyMaterials(3);
   const keys = [...new Set(spots.map((s) => s.k))];
   const pB = Promise.all(keys.map((k) => load(BLD[k].file).then((g) => [k, g]))).then((res) => {
     const src = Object.fromEntries(res);
@@ -53,6 +56,15 @@ export function dress(world, f, key, { lowEnd = false } = {}) {
       o.rotation.y = s.yaw;
       o.position.set(OX + s.X - (f_.cx * c + f_.cz * sn), 0, s.Z - (-f_.cx * sn + f_.cz * c));
       o.traverse((m) => { if (m.isMesh) { m.castShadow = !lowEnd; m.receiveShadow = true; } });
+      // ivy curtains on the street-facing wall
+      const [bx0, bx1, , bz1, bh] = BLD[s.k].b;
+      for (let j = 0; j < (lowEnd ? 1 : 2); j++) {
+        const w = 5 + r() * 4, hh = 6 + r() * 8, top = Math.min(bh - 1, 7 + r() * (bh - 7));
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(w, hh), ivyMats[Math.floor(r() * ivyMats.length)]);
+        m.position.set(bx0 + 2 + w / 2 + r() * Math.max(0.1, bx1 - bx0 - w - 4), top - hh / 2, bz1 + 0.22);
+        if (r() < 0.5) m.scale.x = -1;
+        o.add(m);
+      }
       group.add(o);
       // a concrete pad so the building never floats where the map's ground ends
       const big = Math.max(f_.w, f_.d) + 3;
@@ -135,8 +147,44 @@ export function dress(world, f, key, { lowEnd = false } = {}) {
     });
   })().catch((e) => console.warn('props failed', e)));
 
+  // ---------- overgrowth: grass tufts, cracked/dirty ground decals, rubble piles ----------
+  const pO = (cfg.noOver ? Promise.resolve() : (async () => {
+    const rr = rng(31 + key.length * 11), W = x1 - x0, D = z1 - z0, area = W * D;
+    const gmat = new THREE.MeshStandardMaterial({ map: grassTexture(), alphaTest: 0.45, roughness: 1, side: THREE.DoubleSide });
+    const q1 = new THREE.PlaneGeometry(1.1, 0.9); q1.translate(0, 0.45, 0);
+    const q2 = q1.clone(); q2.rotateY(Math.PI / 2);
+    const N = Math.min(lowEnd ? 350 : 800, Math.round(area / 16)), gi = new THREE.InstancedMesh(mergeGeometries([q1, q2]), gmat, N);
+    const mt = new THREE.Matrix4(), qq = new THREE.Quaternion(), pp = new THREE.Vector3(), sc = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+    let n = 0;
+    for (let t = 0; t < N * 8 && n < N; t++) {
+      const x = x0 + 3 + rr() * (W - 6), z = z0 + 3 + rr() * (D - 6);
+      if (!free(x, z, 0.4) || nearSpawn(x, z)) continue;
+      const k = 0.42 + rr() * 0.5;
+      qq.setFromAxisAngle(up, rr() * 6.28); sc.set(k, k * (0.7 + rr() * 0.6), k);
+      mt.compose(pp.set(OX + x, 0.02, z), qq, sc); gi.setMatrixAt(n++, mt);
+    }
+    gi.count = n; gi.instanceMatrix.needsUpdate = true; gi.receiveShadow = true; group.add(gi);
+    const decals = [crackTexture(11), crackTexture(23), crackTexture(37)];
+    const dg = new THREE.PlaneGeometry(8, 8); dg.rotateX(-Math.PI / 2);
+    const nd = Math.min(lowEnd ? 10 : 28, Math.round(area / 380));
+    for (let i = 0; i < nd; i++) {
+      const m = new THREE.MeshStandardMaterial({ map: decals[i % 3], transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -3 });
+      const d = new THREE.Mesh(dg, m); d.position.set(OX + x0 + 6 + rr() * (W - 12), 0.04, z0 + 6 + rr() * (D - 12)); d.rotation.y = rr() * 6.28; d.scale.setScalar(0.8 + rr() * 0.9); d.renderOrder = 2; d.receiveShadow = true; group.add(d);
+    }
+    const cm = new THREE.MeshStandardMaterial({ color: 0x77746d, roughness: 0.95 }), bm = new THREE.MeshStandardMaterial({ color: 0x6a4538, roughness: 0.95 });
+    const gc = [], gb = [];
+    for (let i = 0, placed = 0; i < 400 && placed < (lowEnd ? 5 : 11); i++) {
+      const x = x0 + 8 + rr() * (W - 16), z = z0 + 8 + rr() * (D - 16);
+      if (!free(x, z, 2.2) || nearSpawn(x, z)) continue;
+      placed++;
+      const pile = rubblePile(700 + i, null, 0.8 + rr() * 0.9), m4 = new THREE.Matrix4().makeTranslation(OX + x, -0.03, z);
+      for (const g of pile.geos) { g.applyMatrix4(m4); (rr() < 0.22 ? gb : gc).push(g); }
+    }
+    for (const [list, mat] of [[gc, cm], [gb, bm]]) if (list.length) { const m = new THREE.Mesh(mergeGeometries(list), mat); m.castShadow = !lowEnd; m.receiveShadow = true; group.add(m); }
+  })().catch((e) => console.warn('overgrowth failed', e)));
+
   const orig = f.update;
   f.update = (dt, a) => { if (orig) orig.call(f, dt, a); for (const s of smokes) s.userData.update(dt); };
   f.pending = true;
-  f.ready = Promise.allSettled([f.ready, pB, pC, pP]).then(() => { f.pending = false; });
+  f.ready = Promise.allSettled([f.ready, pB, pC, pP, pO]).then(() => { f.pending = false; });
 }
